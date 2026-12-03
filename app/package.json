@@ -1,0 +1,21 @@
+{
+  "name": "keto-optimizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keto meal-planning web app: build a meal, then balance it to a target ketogenic ratio.",
+  "author": "Tanner Lindsay and Nathaniel Cope",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "highs": "^1.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

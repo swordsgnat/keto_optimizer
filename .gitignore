@@ -13,6 +13,10 @@ Food_Data/SQL/
 # Generated app food data (about 55 MB); rebuild it with Food_Data/food_data.py
 app/public/data/
 
+# The web app's installed packages (npm install) and builds
+app/node_modules/
+app/dist/
+
 # Food_Data/scan_barcodes.py: this computer's certificate and key, and the scan log
 Food_Data/scans/
 

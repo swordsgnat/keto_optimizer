@@ -1,0 +1,245 @@
+/**
+ * Tests for ketoBalance.ts: the shared test meals (test_vectors/meals.json, the results of the
+ * Python reference, Optimizers/keto_balance.py), and the behaviour tests of
+ * Optimizers/test_keto_balance.py, ported one for one.
+ */
+
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, test } from "vitest";
+import {
+  balance,
+  combinations,
+  DEFAULT_TOLERANCE,
+  loadSolver,
+  Meal,
+  pySum,
+  ratioRange,
+  type BalanceResult,
+  type MealInput,
+  type Suggestion,
+} from "./ketoBalance";
+
+interface Case {
+  name: string;
+  meal: MealInput;
+  expected: BalanceResult;
+}
+const VECTORS: { cases: Case[] } = JSON.parse(
+  readFileSync(new URL("../../test_vectors/meals.json", import.meta.url), "utf8"),
+);
+
+const PROTEIN = { fat: 0, protein: 100, carbs: 0 };   // pure protein, so the arithmetic is easy
+const FAT = { fat: 100, protein: 0, carbs: 0 };       // pure fat
+
+function twoFoods({ protein = 10, fat = 5, ratio = 2, step = null as number | null, proteinOptions = {}, fatOptions = {},
+                    limits = undefined as MealInput["goals"]["limits"] } = {}): MealInput {
+  return {
+    ingredients: [{ name: "P", per100: PROTEIN, amount: protein, ...proteinOptions },
+                  { name: "F", per100: FAT, amount: fat, ...fatOptions }],
+    goals: { ratio, ...(limits ? { limits } : {}) },
+    step,
+  };
+}
+
+function byStrategy(result: BalanceResult): Record<string, Suggestion> {
+  return Object.fromEntries(result.suggestions.map((s) => [s.strategy, s]));
+}
+
+function expectAmounts(actual: number[], expected: number[]): void {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((a, i) => expect(a).toBeCloseTo(expected[i], 4));
+}
+
+/** Rounded amounts must match exactly; other numbers to within 1e-4 (see meals.json). */
+function expectClose(actual: unknown, expected: unknown, where: string, exact = false): void {
+  if (Array.isArray(expected)) {
+    expect(Array.isArray(actual), where).toBe(true);
+    const list = actual as unknown[];
+    expect(list.length, where).toBe(expected.length);
+    expected.forEach((e, i) => expectClose(list[i], e, `${where}[${i}]`, exact));
+  } else if (typeof expected === "object" && expected !== null) {
+    expect(typeof actual === "object" && actual !== null, where).toBe(true);
+    const record = actual as Record<string, unknown>;
+    expect(Object.keys(record).sort(), where).toEqual(Object.keys(expected).sort());
+    const rounded = (expected as { rounded?: unknown }).rounded === true;
+    for (const [key, value] of Object.entries(expected)) {
+      expectClose(record[key], value, `${where}.${key}`, key === "amounts" && rounded);
+    }
+  } else if (typeof expected === "number" && !exact) {
+    expect(typeof actual, where).toBe("number");
+    expect(Math.abs((actual as number) - expected), where).toBeLessThanOrEqual(1e-4);
+  } else {
+    expect(actual, where).toBe(expected);
+  }
+}
+
+beforeAll(async () => {
+  await loadSolver();
+});
+
+describe("shared test meals", () => {
+  test.each(VECTORS.cases.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    expectClose(balance(c.meal), c.expected, c.name);
+  });
+
+  test("the suggestions meet the goals", () => {
+    for (const c of VECTORS.cases) {
+      if (c.expected.status === "invalid") continue;
+      const meal = new Meal(c.meal);
+      for (const suggestion of c.expected.suggestions) {
+        const tolerance = suggestion.rounded ? suggestion.tolerance! : 1e-6;
+        expect(meal.meetsGoals(suggestion.amounts, tolerance), c.name).toBe(true);
+        suggestion.amounts.forEach((amount, i) => {
+          if (meal.locked[i]) expect(amount).toBe(meal.amount[i]);
+          if (suggestion.rounded && suggestion.changed.includes(i)) {
+            expect(amount / meal.step!).toBeCloseTo(Math.round(amount / meal.step!), 7);
+          }
+        });
+      }
+    }
+  });
+});
+
+describe("balance", () => {
+  test("spread moves every food in proportion to its effect", () => {
+    // fat - 2 * protein = 0: the closest point to (10, 5) is (4, 8), changes -6 and +3
+    const result = balance(twoFoods());
+    expect(result.status).toBe("ok");
+    expectAmounts(byStrategy(result).spread.exact, [4, 8]);
+    expect(byStrategy(result).spread.ratio).toBeCloseTo(2, 7);
+  });
+
+  test("fewest changes one food when it can", () => {
+    // cutting protein to 2.5 (change 7.5) beats adding 15 g fat
+    const fewest = byStrategy(balance(twoFoods())).fewest;
+    expectAmounts(fewest.exact, [2.5, 5]);
+    expect(fewest.changed).toEqual([0]);
+  });
+
+  test("rounding to steps keeps the ratio and breaks ties toward less", () => {
+    // 2.5 g can't be rounded alone without breaking the ratio; (2, 4) and (3, 6) tie
+    const fewest = byStrategy(balance(twoFoods({ step: 1 }))).fewest;
+    expect(fewest.amounts).toEqual([2, 4]);
+    expect(fewest.changed).toEqual([0, 1]);
+    expect(fewest.rounded).toBe(true);
+    expect(byStrategy(balance(twoFoods({ step: 1 }))).spread.amounts).toEqual([4, 8]);
+  });
+
+  test("ties go the same way every time", () => {
+    // two pure proteins at 10 g and pure fat locked at 5 g: 5:13 needs 13 g of protein in all
+    const meal: MealInput = {
+      ingredients: [{ name: "P1", per100: PROTEIN, amount: 10 }, { name: "P2", per100: PROTEIN, amount: 10 },
+                    { name: "F", per100: FAT, amount: 5, locked: true }],
+      goals: { ratio: 5 / 13 }, step: 1, tolerance: 0.01,
+    };
+    const result = byStrategy(balance(meal));
+    // cutting either protein alone costs the same: the first is kept
+    expect(result.fewest.amounts).toEqual([3, 10, 5]);
+    // 6.5 g each; the tolerance rules out 6 + 6 and 7 + 7, and of 6 + 7 and 7 + 6,
+    // the later ingredient is rounded down
+    expectAmounts(result.spread.exact, [6.5, 6.5, 5]);
+    expect(result.spread.amounts).toEqual([7, 6, 5]);
+  });
+
+  test("null means the default", () => {
+    const food = { fat: 10, protein: 5, carbs: 10, fiber: null, kcal: null };
+    const meal = new Meal({
+      ingredients: [{ name: null, per100: food, amount: 1, min: null, max: null, locked: null, like: null }],
+      goals: { ratio: 1, netCarbs: null, limits: null }, step: null, tolerance: null,
+    });
+    expect([meal.names, meal.lower, meal.upper, meal.locked, meal.like])
+      .toEqual([["ingredient 1"], [0], [Infinity], [false], [0]]);
+    expect([meal.netCarbs, meal.step, meal.tolerance]).toEqual([true, null, DEFAULT_TOLERANCE]);
+  });
+
+  test("a locked food never changes", () => {
+    const result = balance(twoFoods({ proteinOptions: { locked: true } }));
+    for (const suggestion of result.suggestions) expectAmounts(suggestion.exact, [10, 20]);
+    expect(result.suggestions).toHaveLength(1);   // fewest and spread agree, shown once
+  });
+
+  test("a food outside its limits must change", () => {
+    // already at 0.5:1, but protein is above its maximum of 8
+    const fewest = byStrategy(balance(twoFoods({ ratio: 0.5, proteinOptions: { max: 8 } }))).fewest;
+    expectAmounts(fewest.exact, [8, 4]);
+    expect(fewest.changed).toEqual([0, 1]);
+  });
+
+  test("already balanced", () => {
+    expect(balance(twoFoods({ protein: 5, fat: 10 })).status).toBe("balanced");
+  });
+
+  test("favorites only when something is liked", () => {
+    expect(byStrategy(balance(twoFoods()))).not.toHaveProperty("favorites");
+    const liked = byStrategy(balance(twoFoods({ proteinOptions: { like: 1 } })));
+    // cutting the liked protein now costs 4 times as much, so more of it stays
+    expect(liked.favorites.exact[0]).toBeGreaterThan(liked.spread.exact[0]);
+  });
+
+  test("ratio out of reach", () => {
+    const result = balance(twoFoods({ fatOptions: { max: 15 }, proteinOptions: { locked: true } }));
+    expect(result.status).toBe("unreachable");
+    const problem = result.problem!;
+    expect([problem.code, problem.highest, problem.limitsInTheWay]).toEqual(["ratio-too-high", 1.5, true]);
+    expect(problem.fattiest).toBe("F");
+    expect(problem.fattiestRatio).toBeNull();   // pure fat: no protein or carbs at all
+  });
+
+  test("a limit conflict names the limit and the closest value", () => {
+    // protein locked at 10 g needs 20 g fat at 2:1: 40 + 180 = 220 kcal at least
+    const problem = balance(twoFoods({ proteinOptions: { locked: true }, limits: { kcal: [null, 200] } })).problem!;
+    expect(problem.code).toBe("limits-conflict");
+    const conflicts = problem.conflicts as Record<string, unknown>[];
+    expect(conflicts).toHaveLength(1);
+    expect([conflicts[0].limit, conflicts[0].side, conflicts[0].value]).toEqual(["kcal", "max", 200]);
+    expect(conflicts[0].closest).toBeCloseTo(220, 7);
+  });
+
+  test("ratio range", () => {
+    expect(ratioRange(new Meal(twoFoods()))).toEqual([0, Infinity]);
+    const [lowest, highest] = ratioRange(new Meal(twoFoods({ proteinOptions: { locked: true },
+                                                             fatOptions: { min: 5, max: 30 } })))!;
+    expect(lowest).toBeCloseTo(0.5, 7);
+    expect(highest).toBeCloseTo(3.0, 7);
+  });
+
+  test("net and total carbs", () => {
+    const food = { fat: 10, protein: 5, carbs: 10, fiber: 4 };
+    const net = new Meal({ ingredients: [{ per100: food, amount: 1 }], goals: { ratio: 1 } });
+    const total = new Meal({ ingredients: [{ per100: food, amount: 1 }], goals: { ratio: 1, netCarbs: false } });
+    expect(net.den[0]).toBeCloseTo(0.11, 7);
+    expect(total.den[0]).toBeCloseTo(0.15, 7);
+    expect(net.values.kcal[0]).toBeCloseTo(1.5, 7);   // 9-4-4 estimate when kcal is missing
+  });
+
+  test("invalid meals", () => {
+    const cases: [string, unknown][] = [
+      ["no-ingredients", { ingredients: [], goals: { ratio: 3 } }],
+      ["bad-value", twoFoods({ protein: -1 })],
+    ];
+    for (const [code, meal] of cases) {
+      const result = balance(meal as MealInput);
+      expect([result.status, result.problem?.code]).toEqual(["invalid", code]);
+    }
+    for (const meal of [twoFoods({ ratio: 0 }), twoFoods({ proteinOptions: { max: 5, min: 6 } }),
+                        twoFoods({ proteinOptions: { like: 2 } }), twoFoods({ proteinOptions: { like: true } }),
+                        twoFoods({ limits: { kcal: [300, 200] } }), twoFoods({ limits: { sugar: [0, 5] } as object }),
+                        twoFoods({ step: 0 })]) {
+      expect(balance(meal).status, JSON.stringify(meal)).toBe("invalid");
+    }
+  });
+});
+
+describe("helpers that mirror Python", () => {
+  test("combinations come in itertools order", () => {
+    expect([...combinations([0, 1, 2, 3], 2)]).toEqual([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]);
+    expect([...combinations([5, 6], 0)]).toEqual([[]]);
+    expect([...combinations([5], 2)]).toEqual([]);
+  });
+
+  test("sums compensate for rounding like Python's", () => {
+    expect(pySum([0.1, 0.2, 0.3])).toBe(0.6);   // a plain left-to-right sum gives 0.6000000000000001
+    expect(pySum([1e100, 1.0, -1e100])).toBe(1.0);
+    expect(pySum([])).toBe(0);
+  });
+});

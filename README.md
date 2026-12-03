@@ -26,6 +26,9 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `Optimizers/make_meal_vectors.py`, `test_vectors/meals.json` | Test meals and the results the web app must reproduce. |
 | `Optimizers/test_keto_balance.py` | Tests for `keto_balance.py`. |
 | `Optimizers/test_against_2p1.py` | Checks `keto_balance.py` against the 2.1 optimizer, where the two should agree (skipped without CVXOPT). |
+| `app/` | The web app (in progress), in TypeScript. |
+| `app/src/ketoBalance.ts`, `app/src/ketoBalance.test.ts` | The Balance feature in TypeScript, solved with HiGHS compiled to WebAssembly, and its tests, which include the shared test meals. |
+| `Optimizers/make_random_meals.py`, `app/scripts/checkParity.mjs` | Check the TypeScript Balance against the Python reference on thousands of random meals. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
@@ -38,6 +41,8 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 - highspy, for `keto_balance.py`, and CVXOPT, for the 2.1 optimizer: `pip install -r requirements.txt`, ideally in a virtual environment. CVXOPT has no release for Python 3.15 yet, so use Python 3.14 or earlier to run the 2.1 optimizer (on Windows: `py install 3.14`, then `py -V:3.14 -m venv .venv`).
 
 The food-data scripts use only Python's standard library. `scan_barcodes.py` also uses openssl, which comes with Git for Windows, to make a certificate for phones.
+
+The web app needs [Node.js](https://nodejs.org/) (the current LTS release); run `npm install` in `app/` once.
 
 ## Balancing a meal
 
@@ -54,6 +59,15 @@ Its tests include a check against the 2.1 optimizer, which was written separatel
 ```
 .venv/Scripts/python -m unittest discover -s Optimizers
 .venv/Scripts/python Optimizers/make_meal_vectors.py
+```
+
+The web app's version, `app/src/ketoBalance.ts`, follows the Python one function by function and must give the same results. It is tested on the shared test meals, and can be checked on any number of random meals made from real foods (this needs the food data built; see below):
+
+```
+cd app
+npm test
+cd ..
+.venv/Scripts/python Optimizers/make_random_meals.py 5000 | node app/scripts/checkParity.mjs
 ```
 
 ## Building the app's food data

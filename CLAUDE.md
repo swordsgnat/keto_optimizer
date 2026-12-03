@@ -21,16 +21,17 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 ## Status
 
 - Phase 1 (food data) is built from the October 2026 USDA release. The kitchen check is done (2026-12-03): 25 products, 7 typed into `Food_Data/lookup_barcode.py` and 18 scanned with a phone through `Food_Data/scan_barcodes.py` (each lookup, verdict and note is in `Food_Data/scans/scans.jsonl`, git-ignored). USDA had 19, and 16 match the package; grits and semi-sweet morsels have outdated labels, and Siggi's 4% skyr has a wrong 2026 record. Of the 6 not in USDA, Open Food Facts had 4 (ketchup, capers, maple syrup, whole milk); 2 were in neither.
-- Phase 2: the Python reference (`Optimizers/keto_balance.py`) and the shared test meals (`test_vectors/meals.json`) are done. The TypeScript port goes in `app/` and waits for Node.js, which isn't installed yet.
+- Phase 2 is done (2026-12-03). `app/src/ketoBalance.ts` ports the Python reference (`Optimizers/keto_balance.py`) using the `highs` npm package (HiGHS 1.16 in WebAssembly, through its model API). It matches the shared test meals (`test_vectors/meals.json`) and 8,000 random meals checked with `make_random_meals.py` and `checkParity.mjs`.
 
-## Porting Balance to TypeScript
+## Balance in Python and TypeScript
 
-`keto_balance.py` is the spec; keep the port's structure the same so the two are easy to compare. Things that must match for identical results:
-- The `Model` class maps directly onto the `highs` npm package's model API (bounds, rows, linear costs, diagonal Hessian, integrality).
+`keto_balance.py` is the spec, and `app/src/ketoBalance.ts` follows it function by function (camelCase names). Change both together, then rebuild the shared meals and run the parity check (see Commands). Things that must match for identical results:
+- The `Model` class maps directly onto the `highs` npm package's model API (bounds, rows, linear costs, diagonal Hessian, integrality): `passModel` with a CSR matrix and a triangular Hessian, as highspy's `passModel`.
+- Python's float `sum` compensates for rounding (Neumaier, since Python 3.12); the port uses `pySum` wherever Python sums floats. Python's `max` and `min` keep the first of equal values (`firstBest`).
 - Integer programs use `mip_rel_gap` and `mip_abs_gap` of 0, and the tie-breaking costs in `round_to_steps` (`TIE_BREAK` per step, kept well above HiGHS's 1e-6 tolerance; smaller costs are ignored, so different HiGHS builds could break ties differently).
 - Fewest changes tries subsets in `itertools.combinations` order and keeps the first of costs within `SAME_COST`; `explain` names the first of equal ratios.
 - A missing or null option means its default (`_optional`); only `true` locks, and only `false` turns off net carbs.
-- Results are rounded with `_clean` (6 digits; infinity becomes null), and problem codes, details and fields are the same.
+- Results are rounded with `_clean` (6 digits; infinity becomes null), and problem codes, details and fields are the same. The port's `clean` uses `toFixed`, which differs from Python's `round` only on exact decimal ties (within the tests' 1e-4).
 
 ## Findings from the kitchen check (for the meal builder, phase 3)
 
@@ -73,6 +74,8 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Optimizer environment: `.venv` (git-ignored) is Python 3.14 with highspy and cvxopt: `py -V:3.14 -m venv .venv`, then `.venv/Scripts/python -m pip install -r requirements.txt`. The default `python` is 3.15, for which cvxopt has no release yet.
 - Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers` (includes `test_against_2p1.py`, which checks keto_balance against the 2.1 optimizer and is skipped without cvxopt)
 - Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`
+- Web app: Node.js 26 LTS is installed in `C:\Program Files\nodejs` (a shell started before the install needs it added to PATH). In `app/`: `npm install` once, `npm test` (Vitest), `npm run typecheck` (TypeScript 7).
+- Parity check of the TypeScript Balance against the Python reference, on random meals made from the built food data: `.venv/Scripts/python Optimizers/make_random_meals.py 5000 [seed] | node app/scripts/checkParity.mjs`
 
 ## Conventions
 
