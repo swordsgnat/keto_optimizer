@@ -70,3 +70,7 @@ The next version will be a web app that works on phones and computers:
 
 - U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. <https://fdc.nal.usda.gov/> (public domain)
 - The Charlie Foundation's food table (not included)
+
+## License
+
+The code is released under the [MIT License](LICENSE).

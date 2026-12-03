@@ -10,7 +10,7 @@ Food_Data/*.pdf
 # Generated SQLite databases; rebuild them with the scripts in Food_Data/
 Food_Data/SQL/
 
-# Charlie Foundation food table: left out until its republishing terms are checked
+# Charlie Foundation food table: not published
 Food_Data/Charlie Foundation/
 
 # Old zipped copies of scripts (".piz" is a renamed .zip); git history replaces these
