@@ -272,7 +272,7 @@ legend {
   margin-bottom: 0.9rem;
 }
 
-.field > label {
+.field > label:not(.choice) {
   display: block;
   font-weight: 600;
   margin-bottom: 0.25rem;
@@ -732,4 +732,48 @@ ul.plain {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* USDA's values next to Open Food Facts' */
+
+.comparison {
+  border-top: 1px solid var(--line);
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+.comparison h4 {
+  margin: 0.25rem 0;
+  font-size: 1rem;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+
+.compare caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.25rem;
+}
+
+.compare th,
+.compare td {
+  text-align: right;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.compare th[scope="row"] {
+  text-align: left;
+  font-weight: normal;
+}
+
+.compare tr.differs {
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
 }

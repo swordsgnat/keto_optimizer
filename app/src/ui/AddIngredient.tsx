@@ -1,16 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { asPrinted, barcodeKeys, offCode, typedCandidates } from "../barcodes";
+import { compareWithOff } from "../compare";
 import { searchFoods, type BarcodeProduct, type GenericFood, type Per100 } from "../foodData";
-import { displayName, formatAmount, formatRatio } from "../format";
+import { displayName, formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
 import { EMPTY_LABEL, labelFormFrom, readLabel, type LabelField, type LabelForm } from "../labelEntry";
 import { foodRatio, type Ingredient } from "../meal";
 import { findMyProduct, saveMyProduct, type MyProduct } from "../myProducts";
-import type { Basis } from "../nutrition";
-import { fetchOffProduct, type OffProduct } from "../openFoodFacts";
+import type { Basis, Nutrient } from "../nutrition";
+import { fetchOffProduct, offPer100, type OffProduct } from "../openFoodFacts";
 import { CAMERA_MESSAGES, cameraError, cameraProblem, CameraScanner } from "../scanner";
 import {
   describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
-  lookUpBarcode, productNotes, type BarcodeLookup,
+  joinWords, lookUpBarcode, productNotes, type BarcodeLookup,
 } from "../sources";
 import type { FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
@@ -18,6 +19,12 @@ import { NumberField } from "./NumberField";
 type Tab = "barcode" | "search" | "label";
 
 const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it from the label";
+
+/** Why something failed, for "Couldn't…" messages; offline says so. */
+function failure(error: unknown, offline = "you're offline"): string {
+  if (!navigator.onLine) return offline;
+  return error instanceof Error ? error.message : String(error);
+}
 
 const TABS: [Tab, string][] = [
   ["barcode", "Barcode"],
@@ -146,7 +153,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       const found = await lookUpBarcode(food.data, code);
       show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
     } catch (error) {
-      show({ kind: "error", message: navigator.onLine ? (error instanceof Error ? error.message : String(error)) : OFFLINE });
+      show({ kind: "error", message: failure(error, OFFLINE) });
     }
   };
   const lookUp = (event: FormEvent) => {
@@ -168,7 +175,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       const product = await fetchOffProduct(key);
       show(product === null ? { kind: "off-missing", key } : { kind: "off", key, product });
     } catch (error) {
-      show({ kind: "off-error", key, message: navigator.onLine ? (error instanceof Error ? error.message : String(error)) : "you're offline" });
+      show({ kind: "off-error", key, message: failure(error) });
     }
   };
 
@@ -239,12 +246,15 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
         )}
         {state.kind === "usda" && (
           <UsdaCard
+            key={state.key}
             code={state.key}
             product={state.product}
             netCarbs={netCarbs}
             food={food}
             onAdd={() => onAdd(fromBarcodeProduct(state.key, state.product))}
             onEdit={() => onEnterLabel(usdaLabelForm(state.product), state.key)}
+            onAddOff={(off, basis) => onAdd(fromOffProduct(state.key, off, basis))}
+            onEditOff={(off, basis) => onEnterLabel(offLabelForm(off, basis), state.key)}
           />
         )}
         {state.kind === "guesses" && (
@@ -406,11 +416,10 @@ function usdaLabelForm(product: BarcodeProduct): LabelForm {
 
 function offLabelForm(product: OffProduct, basis: Basis | null): LabelForm {
   const unit = basis ?? "g";
-  if (product.problem !== null) {
+  const per100 = offPer100(product);
+  if (per100 === null) {
     return { ...EMPTY_LABEL, name: product.name ?? "", brand: product.brand ?? "", unit };
   }
-  const values = product.values;
-  const per100: Per100 = { kcal: values.kcal!, fat: values.fat!, protein: values.protein!, carbs: values.carbs!, fiber: values.fiber };
   const serving = product.serving !== null && product.servingUnit === unit ? product.serving : null;
   return labelFormFrom(product.name ?? "", product.brand, per100, unit, serving);
 }
@@ -441,15 +450,28 @@ function Facts({ per100, basis, serving, servingLabel, netCarbs }: {
   );
 }
 
-function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit }: {
+type OffCheck =
+  | { kind: "idle" }
+  | { kind: "looking" }
+  | { kind: "missing" }
+  | { kind: "error"; message: string }
+  | { kind: "found"; product: OffProduct };
+
+type ValuesFrom = "usda" | "off";
+
+function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEditOff }: {
   code: string;
   product: BarcodeProduct;
   netCarbs: boolean;
   food: FoodDataState;
   onAdd: () => void;
   onEdit: () => void;
+  onAddOff: (off: OffProduct, basis: Basis) => void;
+  onEditOff: (off: OffProduct, basis: Basis) => void;
 }) {
   const [labFood, setLabFood] = useState<string | null>(null);
+  const [check, setCheck] = useState<OffCheck>({ kind: "idle" });
+  const [valuesFrom, setValuesFrom] = useState<ValuesFrom>("usda");
   useEffect(() => {
     if (product.precise === null || food.data === null) return;
     let live = true;
@@ -459,6 +481,19 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit }: {
       live = false;
     };
   }, [product, food.data]);
+  const compare = async () => {
+    setCheck({ kind: "looking" });
+    try {
+      const found = await fetchOffProduct(code);
+      setCheck(found === null ? { kind: "missing" } : { kind: "found", product: found });
+    } catch (error) {
+      setCheck({ kind: "error", message: failure(error) });
+    }
+  };
+  // Open Food Facts' values, when the user picked them (taken as per 100 of USDA's basis if it doesn't say).
+  const off = check.kind === "found" && valuesFrom === "off" && offPer100(check.product) !== null
+    ? { product: check.product, basis: check.product.basis ?? product.basis }
+    : null;
   const serving = product.serving !== null && product.servingUnit === product.basis ? product.serving : null;
   const source = describeSource({ kind: "usda", key: code, fdcId: product.fdcId, updatedYear: product.updatedYear,
                                   precise: product.precise !== null });
@@ -480,15 +515,154 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit }: {
         </a>
         . Labels change: if your package shows different numbers, edit them to match.
       </p>
+      {check.kind === "idle" && (
+        <p className="muted">
+          <button type="button" className="link-button" onClick={compare}>
+            Compare with Open Food Facts
+          </button>{" "}
+          (sends the barcode to Open Food Facts)
+        </p>
+      )}
+      {check.kind === "looking" && <p className="busy">Asking Open Food Facts…</p>}
+      {check.kind === "missing" && <p className="muted">Open Food Facts doesn't have this product.</p>}
+      {check.kind === "error" && (
+        <p className="error">
+          Couldn't reach Open Food Facts ({check.message}).{" "}
+          <button type="button" className="link-button" onClick={compare}>
+            Try again
+          </button>
+        </p>
+      )}
+      {check.kind === "found" && (
+        <OffComparison usda={product} off={check.product} netCarbs={netCarbs} valuesFrom={valuesFrom} onChoose={setValuesFrom} />
+      )}
       <div className="actions">
-        <button type="button" className="primary" onClick={onAdd}>
+        <button type="button" className="primary" onClick={() => (off !== null ? onAddOff(off.product, off.basis) : onAdd())}>
           Add
         </button>
-        <button type="button" className="secondary" onClick={onEdit}>
+        <button type="button" className="secondary" onClick={() => (off !== null ? onEditOff(off.product, off.basis) : onEdit())}>
           Edit to match my package
         </button>
       </div>
     </article>
+  );
+}
+
+const NUTRIENT_NAMES: Record<Nutrient, string> = {
+  kcal: "Calories", fat: "Fat", protein: "Protein", carbs: "Carbs", fiber: "Fiber",
+};
+
+/** USDA's values next to Open Food Facts', and which to use. */
+function OffComparison({ usda, off, netCarbs, valuesFrom, onChoose }: {
+  usda: BarcodeProduct;
+  off: OffProduct;
+  netCarbs: boolean;
+  valuesFrom: ValuesFrom;
+  onChoose: (from: ValuesFrom) => void;
+}) {
+  const comparison = compareWithOff(usda, off);
+  const offValues = offPer100(off);
+  if (comparison === null || offValues === null) {
+    return (
+      <section className="comparison" aria-label="Open Food Facts">
+        <p>Open Food Facts has this product, but its nutrition facts can't be used.</p>
+        <OffCredit product={off} />
+      </section>
+    );
+  }
+  const show = (nutrient: Nutrient, value: number | null) =>
+    value === null ? "–" : nutrient === "kcal" ? formatKcal(value) : `${formatGrams(value)} g`;
+  return (
+    <section className="comparison" aria-labelledby="compare-title">
+      <h4 id="compare-title">Compared with Open Food Facts</h4>
+      {comparison.comparable ? (
+        <>
+          <table className="compare">
+            <caption>
+              {comparison.perServing
+                ? `Per serving (${formatAmount(comparison.amount)} ${comparison.basis})`
+                : `Per 100 ${comparison.basis}`}
+            </caption>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">USDA</th>
+                <th scope="col">Open Food Facts</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.values.map((row) => (
+                <tr key={row.nutrient} className={row.differs ? "differs" : undefined}>
+                  <th scope="row">
+                    {NUTRIENT_NAMES[row.nutrient]}
+                    {row.differs && <span className="visually-hidden"> (they differ)</span>}
+                  </th>
+                  <td>{show(row.nutrient, row.usda)}</td>
+                  <td>{show(row.nutrient, row.off)}</td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row">Ratio on its own</th>
+                <td>{formatRatio(foodRatio(usda, netCarbs))}</td>
+                <td>{formatRatio(foodRatio(offValues, netCarbs))}</td>
+              </tr>
+            </tbody>
+          </table>
+          {comparison.assumedBasis && (
+            <p className="muted">
+              Open Food Facts doesn't say whether its values are per 100 g or per 100 ml, so they're taken as per 100{" "}
+              {comparison.basis}, like USDA's.
+            </p>
+          )}
+          <p>
+            {comparison.differing.length === 0
+              ? "They agree, within the label's rounding."
+              : `They differ in ${joinWords(comparison.differing.map((nutrient) => NUTRIENT_NAMES[nutrient].toLowerCase()))}. `
+                + "Use the one that matches your package, or edit the values to match it."}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="note">
+            USDA gives this product's values per 100 {comparison.usdaBasis} and Open Food Facts per 100 {comparison.offBasis},
+            so they can't be compared directly. Open Food Facts' values:
+          </p>
+          <Facts
+            per100={offValues}
+            basis={comparison.offBasis}
+            serving={off.serving !== null && off.servingUnit === comparison.offBasis ? off.serving : null}
+            servingLabel={null}
+            netCarbs={netCarbs}
+          />
+        </>
+      )}
+      {off.energyMismatch && (
+        <p className="warning">Open Food Facts' values don't add up: the calories don't fit the fat, protein and carbs.</p>
+      )}
+      <OffCredit product={off} />
+      <fieldset className="field">
+        <legend>Use the values from</legend>
+        {([["usda", "USDA"], ["off", "Open Food Facts"]] as const).map(([from, name]) => (
+          <label className="choice" key={from}>
+            <input type="radio" name="values-from" checked={valuesFrom === from} onChange={() => onChoose(from)} />
+            {name}
+          </label>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+/** Open Food Facts' data is under the Open Database License, which asks for this credit. */
+function OffCredit({ product }: { product: OffProduct }) {
+  return (
+    <p className="muted">
+      From{" "}
+      <a href={product.url} target="_blank" rel="noreferrer">
+        Open Food Facts
+      </a>
+      {product.lastEdited !== null && <>, last edited {product.lastEdited}</>}, under the Open Database License.
+    </p>
   );
 }
 
@@ -528,29 +702,19 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
 }) {
   const [basis, setBasis] = useState<Basis | null>(product.basis);
   const name = product.name ?? `Product ${printed(code)}`;
-  const attribution = (
-    <p className="muted">
-      From{" "}
-      <a href={product.url} target="_blank" rel="noreferrer">
-        Open Food Facts
-      </a>
-      {product.lastEdited !== null && <>, last edited {product.lastEdited}</>}, under the Open Database License.
-    </p>
-  );
-  if (product.problem !== null) {
+  const per100 = offPer100(product);
+  if (per100 === null) {
     return (
       <article className="product" aria-label={name}>
         <h3>{name}</h3>
         <p>Open Food Facts has this product, but its nutrition facts can't be used. Enter them from the label.</p>
-        {attribution}
+        <OffCredit product={product} />
         <button type="button" className="primary" onClick={() => onEdit(basis)}>
           Enter from the label
         </button>
       </article>
     );
   }
-  const values = product.values;
-  const per100: Per100 = { kcal: values.kcal!, fat: values.fat!, protein: values.protein!, carbs: values.carbs!, fiber: values.fiber };
   const serving = product.serving !== null && product.servingUnit === basis ? product.serving : null;
   return (
     <article className="product" aria-label={name}>
@@ -576,7 +740,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
           and edit them if they differ.
         </p>
       )}
-      {attribution}
+      <OffCredit product={product} />
       <div className="actions">
         <button type="button" className="primary" disabled={basis === null} onClick={() => basis !== null && onAdd(basis)}>
           Add

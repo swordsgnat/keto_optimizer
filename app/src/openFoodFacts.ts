@@ -11,6 +11,7 @@
  */
 
 import { offCode } from "./barcodes";
+import type { Per100 } from "./foodData";
 import { checkValues, cleanFiber, energyMismatch, type Basis, type Values } from "./nutrition";
 
 export const OFF_API = "https://world.openfoodfacts.org/api/v2/product/";
@@ -50,6 +51,13 @@ function text(value: unknown): string | null {
 function unit(value: unknown): Basis | null {
   const name = typeof value === "string" ? value.trim().toLowerCase() : "";
   return name === "g" || name === "ml" ? name : null;
+}
+
+/** The product's values per 100 of its basis; null when they can't be used (see `problem`). */
+export function offPer100(product: OffProduct): Per100 | null {
+  if (product.problem !== null) return null;
+  const { kcal, fat, protein, carbs, fiber } = product.values;
+  return { kcal: kcal!, fat: fat!, protein: protein!, carbs: carbs!, fiber };   // checkValues filled them in
 }
 
 /** An API v2 product response as an OffProduct; null when Open Food Facts doesn't have the product. */

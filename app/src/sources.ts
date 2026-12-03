@@ -12,7 +12,7 @@ import type { LabelResult } from "./labelEntry";
 import { createIngredient, type Ingredient, type Source } from "./meal";
 import type { MyProduct } from "./myProducts";
 import { netCarbs, type Basis } from "./nutrition";
-import type { OffProduct } from "./openFoodFacts";
+import { offPer100, type OffProduct } from "./openFoodFacts";
 
 export const FDC_PAGE = "https://fdc.nal.usda.gov/food-details/{}/nutrients";
 
@@ -69,7 +69,8 @@ export function fromBarcodeProduct(key: string, product: BarcodeProduct): Ingred
 
 /** An Open Food Facts product, once its basis is known (asked when Open Food Facts doesn't say). */
 export function fromOffProduct(key: string, product: OffProduct, basis: Basis): Ingredient {
-  const values = product.values;
+  const per100 = offPer100(product);
+  if (per100 === null) throw new Error(`Open Food Facts' values can't be used (${product.problem})`);
   const portions: [string, number][] = [];
   if (product.serving !== null && product.serving > 0 && product.servingUnit === basis) {
     portions.push(["1 serving", product.serving]);   // its serving text is often garbled ("1 , serv. size (28 g)")
@@ -78,7 +79,7 @@ export function fromOffProduct(key: string, product: OffProduct, basis: Basis): 
     name: product.name ?? "Product " + product.code,
     brand: product.brand,
     basis,
-    per100: { kcal: values.kcal!, fat: values.fat!, protein: values.protein!, carbs: values.carbs!, fiber: values.fiber },
+    per100,
     amount: startingAmount(product.serving, product.servingUnit, basis),
     portions,
     source: { kind: "off", key, url: product.url, lastEdited: product.lastEdited },

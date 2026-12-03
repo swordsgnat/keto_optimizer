@@ -1,7 +1,8 @@
 /**
- * End-to-end check of the meal builder in headless Edge: barcodes (as typed, with digits
- * missing, saved from a package), food search, label entry, Balance and its explanations,
- * and keeping the meal on the device. It saves a screenshot of each step in the output folder.
+ * End-to-end check of the meal builder in headless Edge: barcodes (scanned with a fake camera,
+ * typed, with digits missing, saved from a package), comparing with Open Food Facts (answered
+ * by the check itself), food search, label entry, Balance and its explanations, and keeping
+ * meals on the device. It saves a screenshot of each step in the output folder.
  *
  * Build the food data and the app, serve it (in app/: npm run build, then npm run preview),
  * then run:
@@ -78,6 +79,48 @@ try {
   await check("card shows the source year", `${text(".product")}.includes("label data from 2023")`);
   await check("card shows the 12 printed digits", `${text(".product")}.includes("Barcode 044100105401")`);
   await b.shot("02-usda-card", { full: false });
+
+  // Comparing with Open Food Facts. The check answers the request itself, so nothing is sent:
+  // its entry has the label's 0 g carbs, where USDA's has 1 g per tablespoon.
+  const offAsked = [];
+  b.on("Fetch.requestPaused", ({ requestId, request }) => {
+    offAsked.push(request.url);
+    const body = JSON.stringify({ code: "0044100105401", status: 1, product: {
+      code: "0044100105401", product_name: "Heavy Cream", brands: "Hood", product_quantity_unit: "ml",
+      serving_size: "1 tbsp (15 ml)", serving_quantity: "15", serving_quantity_unit: "ml", last_modified_t: 1735689600,
+      nutriments: { "energy-kcal_100g": 333, fat_100g: 33.3, proteins_100g: 0, carbohydrates_100g: 0, fiber_100g: 0 },
+    } });
+    void b.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200, body: Buffer.from(body).toString("base64"),
+      responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Access-Control-Allow-Origin", value: "*" }],
+    });
+  });
+  await b.send("Fetch.enable", { patterns: [{ urlPattern: "https://world.openfoodfacts.org/api/v2/product/0044100105401.json*" }] });
+  await step("compare with Open Food Facts", async () => {
+    await b.evaluate(`$click(".product .link-button", "Compare with Open Food Facts")`);
+    await b.waitFor("document.querySelector('.compare, .product .error')", "the comparison");
+  });
+  results.push(`${offAsked.length === 1 ? "PASS" : "FAIL"}  Open Food Facts is asked once, with the 13-digit code  (${offAsked.join(", ")})`);
+  await check("the difference in carbs is pointed out",
+              `${text(".comparison")}.includes("They differ in carbs") && $all(".compare tr.differs").length === 1`);
+  await b.evaluate("document.querySelector('.comparison').scrollIntoView(); true");
+  await b.shot("02b-compared", { full: false });
+  await b.evaluate(`$text("label.choice", "Open Food Facts").querySelector("input").click(); true`);
+  await b.evaluate(`$click(".product .actions button", "Edit to match my package")`);
+  await b.waitFor("document.querySelector('#label-carbs')", "the label form");
+  await check("editing starts from the values chosen",
+              `document.querySelector("#label-carbs").value === "0" && document.querySelector("#label-serving").value === "15"`
+              + ` && document.querySelector(".label-tab select").value === "ml"`);
+  await b.evaluate(`$click(".close")`);
+  await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
+
+  // Add the cream with USDA's values.
+  await b.evaluate(`$click("button", "Add an ingredient")`);
+  await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "the add sheet");
+  await b.evaluate(`$type("#barcode-digits", "044100105401")`);
+  await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "food data loaded");
+  await b.evaluate(`$click(".inline-form button[type=submit]")`);
+  await b.waitFor(`${text(".product h3")} === "Heavy Cream"`, "the heavy cream card");
   await b.evaluate(`$click(".product .actions button", "Add")`);
   await b.waitFor("!document.querySelector('dialog[open]') && document.querySelectorAll('.ingredient').length === 1", "cream added");
   await check("cream starts at one serving", `document.querySelector(".ingredient input").value === "15"`);

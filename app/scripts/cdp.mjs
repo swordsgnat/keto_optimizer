@@ -23,6 +23,7 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let next = 1;
   const waiting = new Map();
+  const listeners = new Map();
   const logs = [];
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
@@ -38,7 +39,10 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     } else if (msg.method === "Log.entryAdded") {
       logs.push(`log.${msg.params.entry.level}: ${msg.params.entry.text} ${msg.params.entry.url ?? ""}`);
     }
+    for (const listener of listeners.get(msg.method) ?? []) listener(msg.params);
   };
+  /** Calls listener with the parameters of each DevTools event of this name (such as Fetch.requestPaused). */
+  const on = (method, listener) => listeners.set(method, [...(listeners.get(method) ?? []), listener]);
   const send = (method, params = {}) => {
     const id = next++;
     ws.send(JSON.stringify({ id, method, params }));
@@ -81,7 +85,7 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     ws.close();
     browser.kill();
   };
-  return { send, evaluate, waitFor, shot, navigate, close, logs };
+  return { send, evaluate, waitFor, shot, navigate, close, logs, on };
 }
 
 // Page helpers: find by text, click, and type into React-controlled inputs.
