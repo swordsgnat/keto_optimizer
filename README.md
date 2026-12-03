@@ -80,7 +80,7 @@ python -m unittest discover -s Food_Data
 - About 5% of branded products are left out because of invalid barcodes or missing or impossible values; the build report lists the reasons.
 - Branded data comes from manufacturers' labels, so per-serving values can differ slightly from the package where the label rounds.
 - Labels change, and USDA's copy can be years old; each product records the year its data was last updated.
-- Labels show anything under 0.5 g per serving as 0 g, so a product with a tiny serving (such as lemon juice by the teaspoon) can list zeros for amounts that add up in larger portions.
+- Labels show anything under 0.5 g per serving as 0 g, so a product with a tiny serving (such as lemon juice by the teaspoon) can list zeros for amounts that add up in larger portions. For about 3,800 products of common foods (heavy cream, eggs, bacon, butter, mayonnaise, lemon and lime juice, mustard and cooking spray), the build replaces those zeros with USDA's lab-measured values for the same food, as long as they agree with the label; each such product records where the values came from. Other products keep their label zeros.
 - The older SQLite export treats every value as per 100 g, so for products measured in millilitres (about 13% of branded foods) its values are really per millilitre.
 
 ## Plans

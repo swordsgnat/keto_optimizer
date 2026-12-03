@@ -131,6 +131,59 @@ class NutrientTests(unittest.TestCase):
         self.assertIsNone(fd.compact(None))
 
 
+class LabelZeroTests(unittest.TestCase):
+    CREAM = {"kcal": 340, "fat": 36.1, "protein": 2.84, "carbs": 2.84, "fiber": 0}
+
+    def test_names_matched_to_lab_foods(self):
+        cases = {
+            "HEAVY WHIPPING CREAM": 170859, "SOUR CREAM": None, "ICE CREAM, HEAVY CREAM BASE": None,
+            "HALF & HALF": 171255, "HALF & HALF ICED TEA LEMONADE": None,
+            "GRADE A LARGE BROWN EGGS": 171287, "DRIED EGG PRODUCT WHOLE EGGS": None,
+            "SALTED BUTTER": 173410, "SWEET CREAM BUTTER, UNSALTED": 173410, "PEANUT BUTTER": None,
+            "APPLE BUTTER": None, "REAL MAYONNAISE": 171009, "LIGHT MAYONNAISE": None,
+            "100% LEMON JUICE": 167748, "PEACHES IN LEMON JUICE": None, "SWEETENED LIME JUICE": None,
+            "OLIVE OIL NO-STICK COOKING SPRAY": 171413, "COOKING SPRAY, ORIGINAL": 172336,
+            "STONE GROUND MUSTARD": 172234, "GROUND MUSTARD": None, "HONEY MUSTARD": None,
+            "HICKORY SMOKED BACON": 168322, "TURKEY BACON": None,
+        }
+        for name, expected in cases.items():
+            match = fd.label_zero_food(name)
+            self.assertEqual(match[1] if match else None, expected, name)
+
+    def test_zeros_filled_only_when_the_label_allows(self):
+        cream = {"kcal": 333, "fat": 33.3, "protein": 0, "carbs": 0, "fiber": None}
+        self.assertEqual(fd.fill_label_zeros(cream, "ml", 15, self.CREAM), ["protein", "carbs"])
+        self.assertEqual((cream["protein"], cream["carbs"], cream["fiber"]), (2.84, 2.84, None))
+        # 0 g carbs in a 28 g serving means under 1.8 g per 100 g, so 2.44 g doesn't fit this cheese
+        cheese = {"kcal": 400, "fat": 33, "protein": 25, "carbs": 0, "fiber": None}
+        self.assertEqual(fd.fill_label_zeros(cheese, "g", 28, {"carbs": 2.44, "kcal": 409}), [])
+        self.assertEqual(cheese["carbs"], 0)
+        unknown_serving = {"kcal": 333, "fat": 33.3, "protein": 0, "carbs": 0, "fiber": None}
+        self.assertEqual(fd.fill_label_zeros(unknown_serving, "ml", None, self.CREAM), [])
+
+    def test_fill_converts_ml_and_includes_energy_and_fiber(self):
+        spray = {"kcal": 0, "fat": 0, "protein": 0, "carbs": 0, "fiber": None}
+        oil = {"kcal": 884, "fat": 100, "protein": 0, "carbs": 0, "fiber": 0}
+        self.assertEqual(fd.fill_label_zeros(spray, "ml", 0.25, oil, 0.92), ["kcal", "fat"])
+        self.assertAlmostEqual(spray["fat"], 92)
+        juice = {"kcal": 0, "fat": 0, "protein": 0, "carbs": 0, "fiber": None}
+        lemon = {"kcal": 17, "fat": 0.07, "protein": 0.45, "carbs": 5.62, "fiber": 0.7}
+        self.assertEqual(fd.fill_label_zeros(juice, "ml", 5, lemon),
+                         ["kcal", "fat", "protein", "carbs", "fiber"])
+        self.assertEqual(juice, lemon)
+
+    def test_branded_record_fills_label_zeros(self):
+        food = branded("036000291452", name="HEAVY WHIPPING CREAM", unit="ml",
+                       fat=33.3, protein=0, carbs=0, fiber=0, kcal=333)
+        food["servingSize"] = 15
+        stats, examples = collections.Counter(), collections.defaultdict(list)
+        _, _, record = fd.branded_record(food, stats, examples, {170859: self.CREAM})
+        product = dict(zip(fd.BRANDED_FIELDS, record))
+        self.assertEqual((product["protein"], product["carbs"], product["precise"]),
+                         (2.84, 2.84, [170859, ["protein", "carbs"]]))
+        self.assertEqual(stats["kept, label zeros from lab values: heavy cream"], 1)
+
+
 class ReadingTests(unittest.TestCase):
     FOODS = [{"description": "tricky ], { text", "n": [1, {"x": "]"}]}, {"description": "plain"}]
 
@@ -180,7 +233,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(record, {"name": "TEST FOOD", "brand": "OWNER", "basis": "ml", "kcal": 150,
                                   "fat": 10, "protein": 5, "carbs": 3, "fiber": 1, "serving": 30,
                                   "servingUnit": "ml", "household": "2 Tbsp", "fdcId": 7,
-                                  "updatedYear": 2024})
+                                  "updatedYear": 2024, "precise": None})
         self.assertEqual(stats["kept, per 100 ml"], 1)
 
     def test_updated_year_falls_back_to_other_dates(self):
@@ -225,8 +278,8 @@ class BuildTests(unittest.TestCase):
             out = Path(folder)
             (out / "barcodes").mkdir()
             (out / "barcodes" / "999.json").write_text("{}", encoding="utf-8")   # left from an older build
-            record = ["X", None, "g", 1, 0, 0, 0, 0, None, None, None, 5, 2024]
-            other = ["Y", None, "g", 1, 0, 0, 0, 0, None, None, None, 6, 2024]
+            record = ["X", None, "g", 1, 0, 0, 0, 0, None, None, None, 5, 2024, None]
+            other = ["Y", None, "g", 1, 0, 0, 0, 0, None, None, None, 6, 2024, None]
             meta = fd.write_output(out, [[1, "Butter", "sr", 717, 81, 1, 0, 0, []]],
                                    {"00036000291452": record, "00000001234565": record,
                                     "00012345000065": other}, {"branded": "2026-10-29"})
@@ -241,10 +294,13 @@ class BuildTests(unittest.TestCase):
         import lookup_barcode
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
-            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024]
-            lemon = ["LEMON JUICE", None, "ml", 0, 0, 0, 0, None, 5, "ml", "1 tsp", 10, 2021]
-            fd.write_output(out, [], {"00036000291452": cream, "00036192122152": lemon},
-                            {"branded": "2026-10-29"})
+            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024, None]
+            lemon = ["LEMON JUICE", None, "ml", 0, 0, 0, 0, None, 5, "ml", "1 tsp", 10, 2021, None]
+            filled = ["HEAVY WHIPPING CREAM", None, "ml", 333, 33.3, 2.84, 2.84, None, 15, "ml", "1 Tbsp",
+                      11, 2024, [170859, ["protein", "carbs"]]]
+            generic = [[170859, "Cream, fluid, heavy whipping", "sr", 340, 36.1, 2.84, 2.84, 0, []]]
+            fd.write_output(out, generic, {"00036000291452": cream, "00036192122152": lemon,
+                                           "00012345678905": filled}, {"branded": "2026-10-29"})
             lookup = lookup_barcode.Lookup(out)
             keys, key, product = lookup.find("36000291452")   # leading zero dropped
             self.assertEqual((key, product["name"], product["basis"]), ("00036000291452", "HEAVY CREAM", "ml"))
@@ -255,6 +311,11 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("rounds", text)
             self.assertIn("the zero fat, protein and carbs could each really be up to 10 g per 100 ml",
                           lookup_barcode.report(lookup, "036192122152"))
+            text = lookup_barcode.report(lookup, "012345678905")
+            self.assertIn("protein 0.4 g · carbs 0.4 g", text)
+            self.assertIn("The label rounds protein and carbs down to 0; these values are USDA's lab "
+                          'measurements for "Cream, fluid, heavy whipping".', text)
+            self.assertNotIn("could each really be", text)
             self.assertIn("Not in the USDA data. The app will try Open Food Facts next "
                           "(https://world.openfoodfacts.org/product/4006381333931)",
                           lookup_barcode.report(lookup, "4006381333931"))

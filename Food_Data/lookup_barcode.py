@@ -95,6 +95,16 @@ class Lookup:
         self.meta = json.loads((self.data_dir / "meta.json").read_text(encoding="utf-8"))
         self.fields = self.meta["barcodes"]["fields"]
         self.files = {}
+        self.generic_names = None
+
+    def generic_name(self, fdc_id):
+        """Name of a generic (lab-measured) food, read from generic.json the first time it's needed."""
+        if self.generic_names is None:
+            path = self.data_dir / self.meta["generic"]["file"]
+            foods = json.loads(path.read_text(encoding="utf-8"))["foods"] if path.exists() else []
+            fields = self.meta["generic"]["fields"]
+            self.generic_names = {f[fields.index("id")]: f[fields.index("name")] for f in foods}
+        return self.generic_names.get(fdc_id, f"USDA food {fdc_id}")
 
     def find(self, barcode):
         """(key, product dict) for the first key with a product, (None, None) if none; [] keys if invalid."""
@@ -113,14 +123,14 @@ class Lookup:
 def report(lookup, barcode):
     keys, key, product = lookup.find(barcode)
     if product is not None:
-        return f"{barcode}  (looked up as {key})\n" + describe_product(key, product)
+        return f"{barcode}  (looked up as {key})\n" + describe_product(lookup, product)
     candidates = typed_candidates(barcode)
     guesses = [(code, *lookup.find(code)[1:]) for code in candidates]
     guesses = [(code, key, product) for code, key, product in guesses if product]
     if guesses:
         return "\n\n".join(
             f"{barcode} looks like {code} with {digits_added(barcode, code)} added:\n"
-            + describe_product(key, product) for code, key, product in guesses)
+            + describe_product(lookup, product) for code, key, product in guesses)
     next_step = ("The app will try Open Food Facts next ({}), "
                  "or you can enter the values from the label.")
     if keys:
@@ -134,7 +144,7 @@ def report(lookup, barcode):
             f"ones printed at the start and end.")
 
 
-def describe_product(key, product):
+def describe_product(lookup, product):
     basis = product["basis"]
     lines = [f"  {product['name']}" + (f" — {product['brand']}" if product["brand"] else "")]
     serving, unit = product["serving"], product["servingUnit"]
@@ -142,11 +152,21 @@ def describe_product(key, product):
         household = f', "{product["household"]}"' if product["household"] else ""
         lines.append("  " + describe(product, serving / 100, f"Per serving ({serving:g} {unit}{household})"))
     lines.append("  " + describe(product, 1, f"Per 100 {basis}"))
+    if product.get("precise"):
+        lab_id, filled = product["precise"]
+        names = [{"kcal": "calories"}.get(n, n) for n in filled if n != "fiber"]
+        lines.append(f"  The label rounds {join_words(names)} down to 0; these values are USDA's lab "
+                     f'measurements for "{lookup.generic_name(lab_id)}".')
     zeros = [n for n in ("fat", "protein", "carbs") if product[n] == 0]
-    if zeros and serving and unit == basis and serving <= 50:
-        # US labels may show anything under 0.5 g per serving as 0 g
-        lines.append(f"  The label rounds under 0.5 g per serving down to 0, so the zero {join_words(zeros)} "
-                     f"could each really be up to {amount(50 / serving)} per 100 {basis}.")
+    # US labels may show anything under 0.5 g per serving as 0 g. (Zeros left after lab values
+    # were used are lab-confirmed.)
+    if zeros and not product.get("precise") and serving and unit == basis and serving <= 50:
+        if serving < 0.5:
+            lines.append(f"  The serving is so small that the label's zero {join_words(zeros)} "
+                         f"say little about the amounts per 100 {basis}.")
+        else:
+            lines.append(f"  The label rounds under 0.5 g per serving down to 0, so the zero "
+                         f"{join_words(zeros)} could each really be up to {amount(50 / serving)} per 100 {basis}.")
     lines.append(f"  Keto ratio, fat : (protein + net carbs): {ratio(product)}")
     updated = f", last updated {product['updatedYear']}" if product.get("updatedYear") else ""
     lines.append(f"  USDA record{updated}: {FDC_PAGE.format(product['fdcId'])}")

@@ -47,7 +47,7 @@ DATASETS = {
 GENERIC_SOURCES = {"sr_legacy": "sr", "foundation": "foundation", "fndds": "fndds"}
 
 BRANDED_FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber",
-                  "serving", "servingUnit", "household", "fdcId", "updatedYear"]
+                  "serving", "servingUnit", "household", "fdcId", "updatedYear", "precise"]
 GENERIC_FIELDS = ["id", "name", "source", "kcal", "fat", "protein", "carbs", "fiber", "portions"]
 PORTION_FIELDS = ["label", "grams"]
 MAX_PORTIONS = 6
@@ -164,6 +164,111 @@ def energy_mismatch(values):
     """True when reported energy is far from the 4-4-9 estimate, beyond what label rounding explains."""
     estimate = 9 * values["fat"] + 4 * (values["protein"] + values["carbs"])
     return abs(values["kcal"] - estimate) > max(40.0, 0.25 * max(values["kcal"], estimate))
+
+
+# ----------------------------------------------------------------------------- label zeros
+
+# US labels may show anything under 0.5 g per serving as 0 g (under 5 kcal as 0 kcal), so a
+# product with a small serving can list zeros that add up in larger amounts: heavy cream's
+# label says 0 g carbs per tablespoon, but cream has about 2.8 g per 100 g. For these common
+# foods, when a product's name says clearly what it is, zeros on its label are replaced by
+# USDA's lab-measured values for the same food, but only when those are also under the
+# label's limits; otherwise the product differs from the lab sample and the label wins.
+# Each entry: (kind, name pattern, names it rules out, SR Legacy fdcId, grams per ml).
+# SR Legacy is no longer updated, so these ids never change. The first matching entry wins.
+LABEL_ZERO_LIMITS = {"kcal": 5.0, "fat": 0.5, "protein": 0.5, "carbs": 0.5}
+_NOT_DAIRY = r"plant|vegan|non-?dairy|dairy-? ?free|almond|oat|soy|coconut|cashew"
+_NOT_PLAIN_JUICE = (r"\b(?:sweetened|lemonade|limeade|drinks?|cocktail|beverage|soda|tea|water|sparkling|"
+                    r"mix|syrup|pepper|seasoning|sauce|dressing|marinade|with|in|honey|ginger|cayenne|kombucha|"
+                    r"smoothie|shots?|cleanse|frozen|pie|cookies?|candy|margarita|mojito|cordial|zest|"
+                    r"powder|crystallized|peach\w*|pears?|fruits?|apples?|grapes?|cherr\w*|pineapple|mango|"
+                    r"berr\w*|orange|tomato\w*|vegetables?|tuna|fish|chicken|olives?)\b")
+_COOKING_SPRAY = r"^(?=.*\bspray\b)(?=.*\b(?:oil|cooking|no-?stick|non-?stick)\b)"
+_NOT_PLAIN_SPRAY = (r"\b(?:baking|flour|truffle|basil|garlic|herbs?|lemon|lime|vinegar|balsamic|whipped|"
+                    r"cream|sweetener|aminos|soy|smoke|chili|chipotle|sesame|hair|body|skin)\b")
+LABEL_ZERO_FOODS = [
+    ("heavy cream", r"\bheavy (?:whipping )?cream\b|\bwhipping cream\b",
+     rf"\b(?:{_NOT_DAIRY}|ice|sour|cheese|sauce|soup|whipped|topping|creamer|light|powder|chocolate|"
+     r"caramel|liqueur|frosting)\b", 170859, 1.0),       # Cream, fluid, heavy whipping
+    ("half and half", r"\bhalf ?(?:and|&|n'?) ?half\b",
+     rf"\b(?:{_NOT_DAIRY}|fat-? ?free|nonfat|creamers?|coffee|brew|flavou?red|vanilla|hazelnut|caramel|"
+     r"sweet|better|tea|lemonade|iced|mix|drinks?|enhancer|gum|energy|juice|soda|berry|honey)\b",
+     171255, 1.0),                                       # Cream, fluid, half and half
+    ("eggs", r"\beggs\b",
+     r"\b(?:noodles?|rolls?|nog|salad|substitutes?|beaters|whites|yolks?|liquid|scrambl\w*|bites|"
+     r"patt(?:y|ies)|sandwich\w*|bagels?|pasta|chocolate|candy|easter|dye|boiled|deviled|pickled|quail|"
+     r"duck|toy|kit|frittata|omelet\w*|burrito|wraps?|benedict|rice|dumplings?|soup|custard|tart|cake|"
+     r"bread|cookies?|crackers?|chips|sauce|seasoning|treats?|dried|powder\w*|dehydrated|freeze)\b",
+     171287, 1.0),                                       # Egg, whole, raw, fresh
+    ("butter", r"^[^,]*\bbutter(?: sticks?| quarters)?\s*(?:,|$)",
+     r"\b(?:peanut|almond|cashew|nuts?|seeds?|sunflower|soy|apple|apricot|pumpkin|pear|peach|plum|fruit|"
+     r"cookies?|cocoa|cacao|shea|body|flavou?r(?:ed)?|popcorn|garlic|honey|maple|cinnamon|herbs?|truffle|"
+     r"spread|whipped|ghee|clarified|plant|vegan|coconut|margarine|buttery|pecan|caramel|toffee|sugar|rum|"
+     r"chocolate|marinade|sauce|biscuits?|bread|lettuce|beans?|squash|milk|cups?|tahini|sesame|hazelnut|"
+     r"pistachio|macadamia|walnut|crunchy|creamy|brown)\b", 173410, 1.0),       # Butter, salted
+    ("mayonnaise", r"\b(?:mayonnaise|mayo)\b",
+     r"\b(?:light|lite|reduced|low|fat-? ?free|half|vegan|plant|egg-? ?free|eggless|chipotle|sriracha|"
+     r"spicy|garlic|aioli|wasabi|truffle|pesto|honey|mustard|dressing|sauce|dip|salad|sandwich|spread|"
+     r"whipped|flavou?red|lemon|lime|herbs?|bacon|ranch|tartar|horseradish|chili|jalapeno|buffalo|"
+     r"cilantro|curry|ketchup)\b", 171009, 1.0),          # Salad dressing, mayonnaise, regular
+    ("lemon juice", r"\blemon juice\b", _NOT_PLAIN_JUICE, 167748, 1.0),   # Lemon juice from concentrate, bottled
+    ("lime juice", r"\blime juice\b", _NOT_PLAIN_JUICE, 168157, 1.0),     # Lime juice, bottled, unsweetened
+    ("cooking spray", _COOKING_SPRAY + r".*\bavocado\b", _NOT_PLAIN_SPRAY, 173573, 0.92),   # Oil, avocado
+    ("cooking spray", _COOKING_SPRAY + r".*\bcoconut\b", _NOT_PLAIN_SPRAY, 171412, 0.92),   # Oil, coconut
+    ("cooking spray", _COOKING_SPRAY + r".*\bolive\b", _NOT_PLAIN_SPRAY, 171413, 0.92),     # Oil, olive
+    ("cooking spray", _COOKING_SPRAY, _NOT_PLAIN_SPRAY, 172336, 0.92),   # Oil, canola (most sprays)
+    ("mustard", r"\bmustard\b",
+     r"\b(?:greens?|seeds?|powder|(?<!stone )ground mustard|dry|oil|honey|sweet|maple|bbq|barbecue|sauce|"
+     r"dressing|dip|pretzels?|sausages?|vinaigrette|glaze|marinade|seasoning|rub|pickles?|relish|chicken|"
+     r"pork|salmon|cabbage|potato|salad|aioli|mayo(?:nnaise)?|ketchup|horseradish|wasabi|beer|whiskey|"
+     r"bourbon|cranberry|fig|apricot|cherry|jalapeno|chipotle|habanero|garlic|truffle|miso|curry|hot|"
+     r"spinach|flour|sardines?|herring|tuna|mackerel|in)\b", 172234, 1.0),   # Mustard, prepared, yellow
+    ("bacon", r"\bbacon\b",
+     r"\b(?:turkey|chicken|beef|vegan|plant|veggie|meatless|tempeh|coconut|mushroom|bits|pieces|crumbles|"
+     r"topping|jam|chutney|flavou?r(?:ed)?|seasoning|salt|dip|dressing|sauce|ranch|burgers?|sandwich\w*|"
+     r"wraps?|biscuits?|quiche|salad|soup|potato\w*|beans|cheese|cheddar|chips|crackers?|popcorn|candy|"
+     r"chocolate|caramel|syrup|onions?|ketchup|mayo|wrapped|stuffed|jalapenos?|scallops|dates|shrimp|"
+     r"meatballs|sausages?|eggs?|bites|kale|brussels|green|bbq|barbecue|spread|gravy|pizza|pasta|ramen|"
+     r"rice|cornbread|grits|fries|tots|pierogi|dumplings?|filets?|chops?|loin|tenderloin|ham|canadian|"
+     r"pancetta|lardons?|ends|jerky|dog|treats?)\b", 168322, 1.0),   # Pork, cured, bacon, cooked, pan-fried
+]
+_LABEL_ZERO_RULES = [(kind, re.compile(pattern, re.IGNORECASE), re.compile(ruled_out, re.IGNORECASE),
+                      fdc_id, grams_per_ml)
+                     for kind, pattern, ruled_out, fdc_id, grams_per_ml in LABEL_ZERO_FOODS]
+LABEL_ZERO_IDS = {entry[3] for entry in LABEL_ZERO_FOODS}
+
+
+def label_zero_food(name):
+    """(kind, SR Legacy fdcId, grams per ml) of the LABEL_ZERO_FOODS entry a product name matches, or None."""
+    for kind, pattern, ruled_out, fdc_id, grams_per_ml in _LABEL_ZERO_RULES:
+        if pattern.search(name) and not ruled_out.search(name):
+            return kind, fdc_id, grams_per_ml
+    return None
+
+
+def fill_label_zeros(values, basis, serving, lab, grams_per_ml=1.0):
+    """
+    Replace zeros on a label with lab-measured values when they agree with the label.
+
+    `values` are per 100 g or 100 ml (`basis`), `serving` is the label's serving size in
+    the same unit (None if unknown), and `lab` holds the lab values per 100 g. Changes
+    `values` in place and returns the names replaced, or [] if the label rules the lab
+    values out (or there is nothing to replace).
+    """
+    if not serving or serving <= 0:
+        return []
+    scale = grams_per_ml if basis == "ml" else 1.0
+    fills = {}
+    for name, limit in LABEL_ZERO_LIMITS.items():
+        if values[name] == 0 and lab.get(name):
+            amount = lab[name] * scale
+            if amount * serving / 100 >= limit:
+                return []
+            fills[name] = amount
+    if "carbs" in fills and not values["fiber"] and lab.get("fiber"):
+        fills["fiber"] = lab["fiber"] * scale   # fiber is part of the carbs just filled in
+    values.update(fills)
+    return list(fills)
 
 
 def compact(value):
@@ -343,8 +448,13 @@ def updated_year(food):
     return None
 
 
-def branded_record(food, stats, examples):
-    """Turn one branded product into (keys, rank, record), or None if it can't be used."""
+def branded_record(food, stats, examples, lab_foods=None):
+    """
+    Turn one branded product into (keys, rank, record), or None if it can't be used.
+
+    `lab_foods` maps the LABEL_ZERO_FOODS ids to their values per 100 g, for replacing
+    zeros on labels (see fill_label_zeros).
+    """
     keys = barcode_keys(food.get("gtinUpc"))
     if not keys:
         stats["skipped: no valid barcode"] += 1
@@ -379,6 +489,22 @@ def branded_record(food, stats, examples):
                 f"{name}: {compact(values['kcal'])} kcal vs fat {compact(values['fat'])}, "
                 f"protein {compact(values['protein'])}, carbs {compact(values['carbs'])}")
 
+    precise = None
+    has_zero = any(values[n] == 0 for n in LABEL_ZERO_LIMITS)
+    match = label_zero_food(name) if lab_foods and has_zero else None
+    if match and match[1] in lab_foods:
+        kind, lab_id, grams_per_ml = match
+        serving_unit = {"grm": "g", "mlt": "ml"}.get(unit, unit)
+        serving = food.get("servingSize") if serving_unit == basis else None
+        filled = fill_label_zeros(values, basis, serving, lab_foods[lab_id], grams_per_ml)
+        if filled:
+            precise = [lab_id, filled]
+            stats[f"kept, label zeros from lab values: {kind}"] += 1
+            if len(examples[f"label zeros from lab values: {kind}"]) < 3:
+                examples[f"label zeros from lab values: {kind}"].append(f"{name} ({', '.join(filled)})")
+        else:   # the label rules the lab values out, or they're 0 too
+            stats[f"kept, label zeros kept: {kind}"] += 1
+
     record = [
         name,
         _clean_text(food.get("brandName")) or _clean_text(food.get("brandOwner")),
@@ -389,6 +515,7 @@ def branded_record(food, stats, examples):
         _clean_text(food.get("householdServingFullText")),
         food.get("fdcId"),
         updated_year(food),
+        precise,
     ]
     rank = (
         not food.get("discontinuedDate"),
@@ -400,12 +527,12 @@ def branded_record(food, stats, examples):
     return keys, rank, record
 
 
-def build_branded(path, stats, examples):
+def build_branded(path, stats, examples, lab_foods=None):
     """Map every usable barcode to its product, keeping the newest record when one repeats."""
     best = {}
     for food in iter_foods(path, DATASETS["branded"][1]):
         stats["read"] += 1
-        result = branded_record(food, stats, examples)
+        result = branded_record(food, stats, examples, lab_foods)
         if result is None:
             continue
         keys, rank, record = result
@@ -531,8 +658,13 @@ def main(argv=None):
     generic_stats = collections.defaultdict(collections.Counter)
     generic = build_generic({n: p for n, p in paths.items() if n in GENERIC_SOURCES},
                             generic_stats, examples)
+    lab_foods = {food[0]: dict(zip(NUTRIENTS, food[3:3 + len(NUTRIENTS)]))
+                 for food in generic if food[0] in LABEL_ZERO_IDS}
+    missing = LABEL_ZERO_IDS - set(lab_foods)
+    if missing:
+        print(f"Warning: SR Legacy foods {sorted(missing)} not found; their label zeros stay as they are.")
     branded_stats = collections.Counter()
-    barcodes = build_branded(paths["branded"], branded_stats, examples)
+    barcodes = build_branded(paths["branded"], branded_stats, examples, lab_foods)
 
     meta = write_output(args.out, generic, barcodes, releases)
 
