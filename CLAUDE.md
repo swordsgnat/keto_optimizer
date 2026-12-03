@@ -20,7 +20,7 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 ## Status
 
-- Phase 1 (food data) is built from the October 2026 USDA release. The user is checking about 20 kitchen products with `Food_Data/lookup_barcode.py`: 7 so far. Tofu, tortillas, rice vinegar, lemon juice and ketchup (Open Food Facts only) match; grits and semi-sweet morsels have outdated USDA labels.
+- Phase 1 (food data) is built from the October 2026 USDA release. The user is checking about 20 kitchen products: 7 so far, typed into `Food_Data/lookup_barcode.py`. The rest are scanned with a phone through `Food_Data/scan_barcodes.py`, which appends each lookup and the user's verdict and note to `Food_Data/scans/scans.jsonl` (git-ignored): read it for the results. Tofu, tortillas, rice vinegar, lemon juice and ketchup (Open Food Facts only) match; grits and semi-sweet morsels have outdated USDA labels.
 - Phase 2: the Python reference (`Optimizers/keto_balance.py`) and the shared test meals (`test_vectors/meals.json`) are done. The TypeScript port goes in `app/` and waits for Node.js, which isn't installed yet.
 
 ## Porting Balance to TypeScript
@@ -41,6 +41,14 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 - Labels may print "<1g" for any amount under 1 g (the morsels' protein). "Enter from label" should accept it (0.5 g, the midpoint, is a proposal; not yet decided).
 - The Open Food Facts fallback is needed: a store-brand ketchup wasn't in USDA at all but was in Open Food Facts. Its codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`).
 
+## Camera scanning (for phase 4)
+
+`Food_Data/scan_barcodes.html` is a working prototype, checked end to end in headless Edge with a fake camera showing a barcode:
+- Use the native `BarcodeDetector` when `getSupportedFormats()` includes ean_13, ean_8, upc_a and upc_e (Android Chrome); otherwise the `barcode-detector` ponyfill (zxing-cpp in WebAssembly, MIT), which iPhones and Windows need. The prototype loads it from jsDelivr, pinned with an SRI hash; the app should bundle it and its .wasm so scanning works offline.
+- A code counts once it's read twice in a row, and the product just checked is ignored for a few seconds.
+- zxing returns a UPC-A as its 13-digit EAN-13 form (leading 0); `barcode_keys` treats both the same.
+- The camera needs a secure context: https, or http://localhost.
+
 ## Food data format (the contract with the app)
 
 Built into `app/public/data/`, which is git-ignored for now; whether to commit it or build it during deployment is decided in phase 6.
@@ -58,6 +66,7 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Build the food data: `python -I Food_Data/food_data.py` (about 30 s; reads the newest .zip or .json download in each Food_Data/ dataset folder)
 - Food-data tests: `python -I -m unittest discover -s Food_Data`
 - Look up barcodes: `python -I Food_Data/lookup_barcode.py <barcode> ...` (10 or 11 typed digits are completed; prints an Open Food Facts link when USDA has no match)
+- Scan barcodes with a phone: `python -I Food_Data/scan_barcodes.py`. It serves https://<this computer's address>:8443 for phones (the user continues past the warning about its self-signed certificate) and http://localhost:8000 for the webcam; `--webcam-only` skips https. The certificate is in `Food_Data/scans/`; delete cert.pem and key.pem to make new ones if the computer's address changes.
 - Optimizer environment: `.venv` (git-ignored) is Python 3.14 with highspy and cvxopt: `py -V:3.14 -m venv .venv`, then `.venv/Scripts/python -m pip install -r requirements.txt`. The default `python` is 3.15, for which cvxopt has no release yet.
 - Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers` (includes `test_against_2p1.py`, which checks keto_balance against the 2.1 optimizer and is skipped without cvxopt)
 - Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`

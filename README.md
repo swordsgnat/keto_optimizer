@@ -19,7 +19,8 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 |---|---|
 | `Food_Data/food_data.py` | Builds the web app's food data from the USDA downloads. |
 | `Food_Data/lookup_barcode.py` | Looks up barcodes in the built data the way the app will, to check products against their packages. |
-| `Food_Data/test_food_data.py` | Tests for the two scripts above. |
+| `Food_Data/scan_barcodes.py`, `Food_Data/scan_barcodes.html` | The same check with a phone's camera (or the computer's webcam) instead of typed digits, recording whether each product matches its package. |
+| `Food_Data/test_food_data.py`, `Food_Data/test_scan_barcodes.py` | Tests for the scripts above. |
 | `test_vectors/barcodes.json` | Barcode cases that the data pipeline and the web app must both handle identically. |
 | `Optimizers/keto_balance.py` | The web app's Balance feature in Python, the reference for the app's TypeScript version: changes a meal's amounts as little as possible to reach a target ratio, solved with [HiGHS](https://highs.dev/). |
 | `Optimizers/make_meal_vectors.py`, `test_vectors/meals.json` | Test meals and the results the web app must reproduce. |
@@ -36,7 +37,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 - Python 3
 - highspy, for `keto_balance.py`, and CVXOPT, for the 2.1 optimizer: `pip install -r requirements.txt`, ideally in a virtual environment. CVXOPT has no release for Python 3.15 yet, so use Python 3.14 or earlier to run the 2.1 optimizer (on Windows: `py install 3.14`, then `py -V:3.14 -m venv .venv`).
 
-The food-data scripts use only Python's standard library.
+The food-data scripts use only Python's standard library. `scan_barcodes.py` also uses openssl, which comes with Git for Windows, to make a certificate for phones.
 
 ## Balancing a meal
 
@@ -85,6 +86,14 @@ To check a product against its package:
 ```
 python Food_Data/lookup_barcode.py 036000291452
 ```
+
+Or scan the products with a phone:
+
+```
+python Food_Data/scan_barcodes.py
+```
+
+It prints two addresses. On a phone on the same Wi-Fi, open the `https://` one. Phones allow the camera only on secure pages, so the first run makes a certificate for the computer; the phone hasn't seen it before and warns about it, so continue to the page anyway. If Windows asks whether Python may accept connections, allow it. On the computer itself, `http://localhost:8000` uses its webcam. Scan a product, compare the page with the package's label, and tap whether it matches; each lookup and answer is saved in `Food_Data/scans/scans.jsonl` (not committed). Android phones read barcodes with Chrome's built-in reader; other browsers, including on iPhones, load [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) through the [barcode-detector](https://github.com/Sec-ant/barcode-detector) package from jsDelivr.
 
 To run the tests:
 

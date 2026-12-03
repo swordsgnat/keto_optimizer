@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barcode check</title>
+<!-- Served by scan_barcodes.py, which answers the lookups and saves the verdicts. -->
+<style>
+  :root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #f6f7f9; }
+  body { margin: 0 auto; padding: 12px; max-width: 40rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
+  #camera { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #guide { position: absolute; inset: 30% 8%; border: 3px solid rgb(255 255 255 / .85); border-radius: 8px;
+           pointer-events: none; }
+  #status { margin: .5rem 0; min-height: 1.5em; font-weight: 600; }
+  button { font: inherit; padding: .65rem 1rem; border-radius: 8px; border: 1px solid #8c959f; background: #fff;
+           color: inherit; margin: .25rem .25rem .25rem 0; }
+  .go { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+  .stop { background: #cf222e; border-color: #cf222e; color: #fff; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid #d0d7de;
+        border-radius: 8px; padding: .75rem; font-size: .9rem; line-height: 1.4; }
+  input, textarea { font: inherit; padding: .55rem; border: 1px solid #8c959f; border-radius: 8px; width: 100%;
+                    box-sizing: border-box; }
+  form { display: flex; gap: .5rem; margin-top: .75rem; }
+  form button { margin: 0; }
+  label { display: block; margin: .5rem 0 .25rem; }
+  #history { padding-left: 1.5rem; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Barcode check</h1>
+<div id="camera"><video id="video" playsinline muted></video><div id="guide"></div></div>
+<p id="status">Loading…</p>
+<button id="start" class="go">Start camera</button>
+<button id="light" class="hidden">Light</button>
+
+<section id="result" class="hidden" aria-live="polite">
+  <pre id="report"></pre>
+  <div id="verdict">
+    <button id="matches" class="go">Matches the package</button>
+    <button id="differs" class="stop">Doesn't match</button>
+    <button id="skip">Skip</button>
+  </div>
+  <div id="differences" class="hidden">
+    <label for="note">What does the package say? (For example: carbs 9 g, protein &lt;1 g)</label>
+    <textarea id="note" rows="3"></textarea>
+    <button id="save" class="go">Save</button>
+    <button id="back">Back</button>
+  </div>
+</section>
+
+<form id="typed">
+  <input id="digits" inputmode="numeric" autocomplete="off" aria-label="Barcode digits"
+         placeholder="Or type the digits">
+  <button>Look up</button>
+</form>
+
+<h2>Checked this session</h2>
+<ol id="history" reversed></ol>
+
+<script>
+"use strict";
+const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"];
+// For browsers without a built-in barcode reader (iPhones, Windows): zxing-cpp, at a pinned
+// version checked against its hash. It downloads its WebAssembly from jsDelivr as well.
+const READER = {
+  src: "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.2/dist/iife/ponyfill.js",
+  integrity: "sha384-KJVUIUGb4pmfpWXfD8j3y9ARn6KoGC2vPC/wNUX1O1ZkYemh0BsuvsmdEU2+wS7O",
+};
+const $ = (id) => document.getElementById(id);
+const video = $("video");
+let detector = null;
+let track = null;
+let scanning = false;
+let current = null;                  // the code on screen
+let lastRead = null;                 // a code counts once it's read twice, which rules out misreads
+let pause = { code: null, until: 0 };  // the product just checked is ignored for a moment
+const lines = new Map();             // code -> its line in the history
+
+function show(element, visible = true) { element.classList.toggle("hidden", !visible); }
+function status(text) { $("status").textContent = text; }
+
+function loadScript({ src, integrity }) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.integrity = integrity;
+    script.crossOrigin = "anonymous";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("the barcode reader didn't load (is the phone online?)"));
+    document.head.append(script);
+  });
+}
+
+async function makeDetector() {
+  if ("BarcodeDetector" in window) {
+    const supported = await window.BarcodeDetector.getSupportedFormats();
+    if (FORMATS.every((format) => supported.includes(format))) {
+      return new window.BarcodeDetector({ formats: FORMATS });
+    }
+  }
+  await loadScript(READER);
+  return new window.BarcodeDetectionAPI.BarcodeDetector({ formats: FORMATS });
+}
+
+async function startCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    status("The camera works only on a secure page: open the https:// address " +
+           "(or, on the computer itself, http://localhost).");
+    return;
+  }
+  $("start").disabled = true;
+  try {
+    status("Starting the camera…");
+    detector ??= await makeDetector();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+    video.srcObject = stream;
+    await video.play();
+    [track] = stream.getVideoTracks();
+    track.addEventListener("ended", cameraStopped);
+    const can = track.getCapabilities?.() ?? {};
+    if (can.focusMode?.includes("continuous")) {
+      track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+    }
+    show($("light"), Boolean(can.torch));
+    show($("start"), false);
+    if (!current) resume();
+  } catch (error) {
+    status(error.name === "NotAllowedError"
+      ? "The camera was blocked. Allow it in the browser's settings for this page, then reload."
+      : `The camera didn't start: ${error.message}`);
+  } finally {
+    $("start").disabled = false;
+  }
+}
+
+function cameraStopped() {
+  track = null;
+  scanning = false;
+  show($("start"));
+  show($("light"), false);
+  status("The camera stopped. Tap Start camera to go on.");
+}
+
+function resume() {
+  scanning = true;
+  lastRead = null;
+  status("Hold a barcode inside the box.");
+  scan();
+}
+
+async function scan() {
+  if (!scanning) return;
+  try {
+    if (video.readyState >= video.HAVE_CURRENT_DATA) {
+      const [found] = await detector.detect(video);
+      const code = found?.rawValue;
+      if (scanning && code && !(code === pause.code && Date.now() < pause.until)) {
+        if (code === lastRead) {
+          scanning = false;
+          navigator.vibrate?.(80);
+          lookUp(code, "camera");
+          return;
+        }
+        lastRead = code;
+      }
+    }
+  } catch {
+    // a frame that couldn't be read: try the next one
+  }
+  setTimeout(scan, 100);
+}
+
+async function lookUp(code, source) {
+  status(`Looking up ${code}…`);
+  try {
+    const response = await fetch(`lookup?code=${encodeURIComponent(code)}&source=${source}`);
+    if (!response.ok) throw new Error(`the computer answered ${response.status}`);
+    const { report } = await response.json();
+    current = code;
+    showReport(report);
+    remember(code, report);
+    show($("result"));
+    show($("verdict"));
+    show($("differences"), false);
+    status("Compare it with the package's nutrition label.");
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    status(`The lookup failed: ${error.message}. Is scan_barcodes.py still running?`);
+    if (track && !current) setTimeout(resume, 3000);
+  }
+}
+
+function showReport(text) {
+  const pre = $("report");
+  pre.replaceChildren();
+  for (const part of text.split(/(https:\/\/[^\s),]+)/)) {
+    if (part.startsWith("https://")) {
+      const link = document.createElement("a");
+      link.href = part;
+      link.textContent = part;
+      link.target = "_blank";
+      link.rel = "noopener";
+      pre.append(link);
+    } else {
+      pre.append(part);
+    }
+  }
+}
+
+function remember(code, report) {
+  const second = (report.split("\n")[1] ?? "").trim();
+  const product = second.startsWith("Not ") ? second.split(". ")[0] : second;
+  let line = lines.get(code);
+  if (!line) {
+    line = document.createElement("li");
+    lines.set(code, line);
+  }
+  line.textContent = `${code}: ${product}`;
+  $("history").prepend(line);
+}
+
+async function sendVerdict(verdict, note = "") {
+  try {
+    const response = await fetch("verdict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: current, verdict, note }),
+    });
+    if (!response.ok) throw new Error(`the computer answered ${response.status}`);
+    const line = lines.get(current);
+    if (line) line.textContent += verdict === "matches" ? " (matches)" : ` (the package says: ${note})`;
+    next();
+  } catch (error) {
+    status(`Not saved: ${error.message}. Is scan_barcodes.py still running?`);
+  }
+}
+
+function next() {
+  pause = { code: current, until: Date.now() + 3000 };
+  current = null;
+  $("note").value = "";
+  show($("result"), false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (track) resume();
+  else status("Tap Start camera, or type the digits below.");
+}
+
+$("start").addEventListener("click", startCamera);
+$("light").addEventListener("click", () => {
+  const on = !track?.getSettings().torch;
+  track?.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+});
+$("matches").addEventListener("click", () => sendVerdict("matches"));
+$("differs").addEventListener("click", () => {
+  show($("verdict"), false);
+  show($("differences"));
+  $("note").focus();
+});
+$("back").addEventListener("click", () => {
+  show($("differences"), false);
+  show($("verdict"));
+});
+$("save").addEventListener("click", () => {
+  const note = $("note").value.trim();
+  if (note) sendVerdict("differs", note);
+  else $("note").focus();
+});
+$("skip").addEventListener("click", next);
+$("typed").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const code = $("digits").value.trim();
+  if (!code) return;
+  scanning = false;
+  $("digits").value = "";
+  lookUp(code, "typed");
+});
+status("Tap Start camera, then hold a barcode inside the box.");
+</script>
+</body>
+</html>
