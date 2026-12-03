@@ -7,15 +7,24 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "highs": "^1.16.0"
+    "highs": "^1.16.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   }
 }

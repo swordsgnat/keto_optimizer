@@ -29,6 +29,11 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/` | The web app (in progress), in TypeScript. |
 | `app/src/ketoBalance.ts`, `app/src/ketoBalance.test.ts` | The Balance feature in TypeScript, solved with HiGHS compiled to WebAssembly, and its tests, which include the shared test meals. |
 | `Optimizers/make_random_meals.py`, `app/scripts/checkParity.mjs` | Check the TypeScript Balance against the Python reference on thousands of random meals. |
+| `app/src/ui/` | The meal builder's screen, in React: ingredients, ratio gauge, Balance and its suggestions, goals, and adding ingredients. |
+| `app/src/meal.ts`, `sources.ts`, `explain.ts`, `labelEntry.ts`, `myProducts.ts`, `format.ts` | The meal builder's logic, kept apart from the screen: the meal and its changes, ingredients from each source, Balance's results in plain language, values typed from a label, and products corrected to match a package. |
+| `app/src/barcodes.ts`, `foodData.ts`, `openFoodFacts.ts`, `nutrition.ts` | Barcode handling and food-data lookup, as in the Python scripts, and the Open Food Facts fallback. |
+| `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
+| `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
@@ -69,6 +74,20 @@ npm test
 cd ..
 .venv/Scripts/python Optimizers/make_random_meals.py 5000 | node app/scripts/checkParity.mjs
 ```
+
+## Running the web app
+
+The meal builder works in a browser: add ingredients by barcode digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks. The meal is kept on the device between visits.
+
+Build the food data first (see below), then, in `app/`:
+
+```
+npm install                       # once
+npm run dev                       # while developing: http://localhost:5173
+npm run build && npm run preview  # the built app: http://localhost:4173
+```
+
+With the built app being served, `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder>` runs through the main uses in headless Edge and saves a screenshot of each step (add `--off` to include an Open Food Facts lookup).
 
 ## Building the app's food data
 
@@ -129,16 +148,16 @@ python -m unittest discover -s Food_Data
 
 ## Plans
 
-The next step is a web app that works on phones and computers:
+The web app runs in a browser (see "Running the web app"). Still to come:
 
-- Build a meal by scanning product barcodes, searching for foods, or typing in values from a nutrition label.
-- Balance the meal: change the amounts as little as possible to reach the target ratio, choosing from a few suggested adjustments.
-- Optional goals for calories, protein and carbohydrates (net or total), kept out of the way until needed.
-- Works offline, with meals saved only on your own device.
+- Scanning barcodes with the phone's camera, working offline as an installable app, and saved meals.
+- Optional goals for calories, protein and carbohydrates, household measures and day plans, kept out of the way until needed.
+- Polish, accessibility checks, testing with users, and a public release.
 
 ## Data sources
 
 - U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. <https://fdc.nal.usda.gov/> (public domain)
+- Open Food Facts, <https://world.openfoodfacts.org/>, for products USDA doesn't have, looked up when the user asks (Open Database License)
 - The Charlie Foundation's food table (not included)
 
 ## License

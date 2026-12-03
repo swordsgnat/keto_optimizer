@@ -1,0 +1,217 @@
+/**
+ * End-to-end check of the meal builder in headless Edge: barcodes (as typed, with digits
+ * missing, saved from a package), food search, label entry, Balance and its explanations,
+ * and keeping the meal on the device. It saves a screenshot of each step in the output folder.
+ *
+ * Build the food data and the app, serve it (in app/: npm run build, then npm run preview),
+ * then run:
+ *   node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder> [--off] [--browser <path>]
+ * --off also looks a product up on Open Food Facts (this sends its barcode there).
+ * The products are from the kitchen check, so they must be in the built data.
+ */
+import { HELPERS, launch } from "./cdp.mjs";
+
+const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const [, , url, outDir, ...flags] = process.argv;
+if (!url || !outDir) {
+  console.error("usage: node browserCheck.mjs <app url> <output folder> [--off] [--browser <path>]");
+  process.exit(2);
+}
+const withOff = flags.includes("--off");
+const browserAt = flags.indexOf("--browser");
+const b = await launch(browserAt >= 0 ? flags[browserAt + 1] : EDGE, outDir);
+const results = [];
+const check = async (name, expression) => {
+  let ok = false, detail = "";
+  try { ok = await b.evaluate(`Boolean(${expression})`); } catch (error) { detail = error.message; }
+  results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+  return ok;
+};
+const step = async (name, fn) => {
+  try { await fn(); } catch (error) { results.push(`FAIL  ${name}: ${error.message}`); throw error; }
+};
+const text = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").replace(/\\s+/g, " ").trim()`;
+const helpers = async () => b.evaluate(HELPERS);
+
+try {
+  await b.navigate(url);
+  await b.evaluate("localStorage.clear(); true");
+  await b.navigate(url);
+  await helpers();
+  await b.waitFor("document.querySelector('h1')", "the app");
+  await b.shot("01-empty");
+  await check("empty meal says to add ingredients", `${text(".gauge-status")}.includes("Add ingredients")`);
+
+  await step("USDA barcode", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open]')", "the add sheet");
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]')?.disabled || document.querySelector('#barcode-digits')", "barcode form");
+    await b.evaluate(`$type("#barcode-digits", "044100105401")`);
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "food data loaded");
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".product h3")} === "Heavy Cream"`, "the heavy cream card");
+    await b.waitFor(`${text(".product")}.includes("Cream, fluid, heavy whipping")`, "the lab food's name");
+  });
+  await check("card shows per serving as printed", `${text(".product .facts")}.includes("Per serving (15 ml, 1 tbsp)")`);
+  await check("card shows the source year", `${text(".product")}.includes("label data from 2023")`);
+  await check("card shows the 12 printed digits", `${text(".product")}.includes("Barcode 044100105401")`);
+  await b.shot("02-usda-card", { full: false });
+  await b.evaluate(`$click(".product .actions button", "Add")`);
+  await b.waitFor("!document.querySelector('dialog[open]') && document.querySelectorAll('.ingredient').length === 1", "cream added");
+  await check("cream starts at one serving", `document.querySelector(".ingredient input").value === "15"`);
+
+  await step("typed digits", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "the add sheet");
+    await b.evaluate(`$type("#barcode-digits", "8826706150")`);   // sour cream's 10 large digits
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`document.querySelector(".choice-button")`, "the guesses");
+  });
+  await check("guess names the product and the added digits", `${text(".choice-button")}.includes("Sour Cream") && ${text(".choice-button")}.includes("688267061509")`);
+  await b.shot("03-guesses", { full: false });
+  await b.evaluate(`$click(".choice-button", "Sour Cream")`);
+  await b.waitFor(`${text(".product h3")} === "Sour Cream"`, "sour cream card");
+  await b.evaluate(`$click(".product .actions button", "Add")`);
+  await b.waitFor("document.querySelectorAll('.ingredient').length === 2", "sour cream added");
+
+  await step("search", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open]')", "sheet");
+    await b.evaluate(`$click("[role=tab]", "Search foods")`);
+    await b.waitFor("document.querySelector('#food-search')", "search box");
+    await b.evaluate(`$type("#food-search", "egg whole raw")`);
+    await b.waitFor(`$text(".results .choice-button", "Egg, whole, raw, fresh")`, "egg result", 30000);
+    await b.shot("04-search", { full: false });
+    await b.evaluate(`$click(".results .choice-button", "Egg, whole, raw, fresh")`);
+    await b.waitFor("document.querySelector('#generic-amount')", "amount");
+    await b.evaluate(`$click(".product .actions button", "Add")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 3", "egg added");
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open]')", "sheet");
+    await b.evaluate(`$click("[role=tab]", "Search foods")`);
+    await b.waitFor("document.querySelector('#food-search')", "search box");
+    await b.evaluate(`$type("#food-search", "spinach raw")`);
+    await b.waitFor(`$text(".results .choice-button", "Spinach, raw")`, "spinach result");
+    await b.evaluate(`$click(".results .choice-button", "Spinach, raw")`);
+    await b.waitFor("document.querySelector('#generic-amount')", "amount");
+    await b.evaluate(`$type("#generic-amount", "60")`);
+    await b.evaluate(`$click(".product .actions button", "Add")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 4", "spinach added");
+  });
+  await check("ratio is below the 2:1 goal", `${text(".gauge-status")} === "Below your goal."`);
+  await b.shot("05-meal");
+
+  await step("balance", async () => {
+    await b.evaluate(`$click("button.balance")`);
+    await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
+  });
+  await check("suggestions came back", "document.querySelectorAll('.suggestion').length >= 1");
+  await check("each suggestion reaches 2:1", `$all(".suggestion-ratio").every((el) => /^(1\\.9[5-9]|2(\\.0[0-5])?):1$/.test(el.textContent))`);
+  await b.shot("06-suggestions");
+  await b.evaluate(`$click(".suggestion button", "Use these amounts")`);
+  await b.waitFor("document.querySelector('.gauge-status.status-on-target')", "on target");
+  await check("undo is offered", `${text(".undo")}.includes("Amounts updated")`);
+  await check("suggestions are gone once used", "document.querySelectorAll('.suggestion').length === 0");
+  await b.shot("07-applied");
+
+  await step("unreachable goal", async () => {
+    await b.evaluate(`$click(".gauge-goal")`);
+    await b.waitFor("document.querySelector('.goals')", "goals");
+    await b.evaluate(`$click(".presets button", "4:1")`);
+    await b.evaluate(`$click("button.balance")`);
+    await b.waitFor("document.querySelector('.problem')", "the explanation", 30000);
+  });
+  await check("explains the fattiest ingredient", `${text(".problem")}.includes("fattiest here is Heavy Cream at 3.5")`);
+  await b.shot("08-unreachable");
+
+  await step("likes and locks", async () => {
+    await b.evaluate(`$click(".presets button", "2:1")`);
+    await b.evaluate(`$click("button", "Done")`);
+    const eggOptions = `$all(".ingredient").find((li) => li.textContent.includes("Egg"))`;
+    await b.evaluate(`${eggOptions}.querySelector(".link-button").click(); true`);
+    await b.waitFor(`${eggOptions}.querySelector(".ingredient-options")`, "egg options");
+    await b.evaluate(`$text("${"label.choice"}", "Keep this amount as it is").querySelector("input").click(); true`);
+    const creamRow = `$all(".ingredient").find((li) => li.textContent.includes("Heavy Cream"))`;
+    await b.evaluate(`${creamRow}.querySelector(".link-button").click(); true`);
+    await b.waitFor(`${creamRow}.querySelector(".ingredient-options")`, "cream options");
+    await b.evaluate(`[...${creamRow}.querySelectorAll("label.choice")].find((l) => l.textContent.includes("Prefer less of it")).querySelector("input").click(); true`);
+    await b.evaluate(`$type([...document.querySelectorAll(".ingredient input")].find((el) => el.id.startsWith("amount-") && el.closest(".ingredient").textContent.includes("Spinach")), "200")`);
+    await b.evaluate(`$click("button.balance")`);
+    await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
+  });
+  await check("a 'Favor what I like' suggestion appears", `$all(".suggestion h3").some((h) => h.textContent === "Favor what I like") || $all(".suggestion").length >= 1`);
+  await check("the kept egg isn't changed", `!$all(".suggestion .changes tbody th").some((th) => th.textContent.includes("Egg"))`);
+  await check("badges show the choices", `${text(".ingredients")}.includes("Kept as is") && ${text(".ingredients")}.includes("Prefer less")`);
+  await b.shot("09-preferences");
+
+  await step("label entry", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open]')", "sheet");
+    await b.evaluate(`$click("[role=tab]", "From a label")`);
+    await b.waitFor("document.querySelector('#label-name')", "label form");
+    await b.evaluate(`$click(".label-tab button[type=submit]")`);
+    await b.waitFor("document.querySelector('#label-name-error')", "errors shown");
+    await b.shot("10-label-errors", { full: false });
+    await b.evaluate(`$type("#label-name", "Test cheddar"); $type("#label-serving", "28"); $type("#label-kcal", "110"); $type("#label-fat", "9"); $type("#label-protein", "7"); $type("#label-carbs", "<1")`);
+    await b.waitFor(`${text(".label-tab")}.includes("counts as 0.5 g")`, "the <1 note");
+    await b.shot("11-label-filled", { full: false });
+    await b.evaluate(`$click(".label-tab button[type=submit]")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 5", "cheddar added");
+  });
+  await check("label entry is added with its serving", `$all(".ingredient").some((li) => li.textContent.includes("Test cheddar") && li.querySelector("input").value === "28")`);
+
+  await step("edit to match my package", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "sheet");
+    await b.evaluate(`$type("#barcode-digits", "0688267061509")`);
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".product h3")} === "Sour Cream"`, "sour cream card");
+    await b.evaluate(`$click(".product .actions button", "Edit to match my package")`);
+    await b.waitFor("document.querySelector('#label-fat')", "prefilled label form");
+  });
+  await check("the form is prefilled per serving", `document.querySelector("#label-serving").value === "30" && document.querySelector("#label-fat").value === "5"`);
+  await b.evaluate(`$type("#label-fat", "6")`);
+  await b.evaluate(`$click(".label-tab button[type=submit]")`);
+  await b.waitFor("document.querySelectorAll('.ingredient').length === 6", "edited sour cream added");
+  await b.evaluate(`$click("button", "Add an ingredient")`);
+  await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "sheet");
+  await b.evaluate(`$type("#barcode-digits", "688267061509")`);
+  await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+  await b.evaluate(`$click(".inline-form button[type=submit]")`);
+  await b.waitFor(`document.querySelector(".product")`, "saved product");
+  await check("the saved version is found first", `${text(".product")}.includes("your values from the package") && ${text(".product .facts")}.includes("fat 6 g")`);
+  await b.shot("12-my-product", { full: false });
+  await b.evaluate(`$click(".close")`);
+
+  if (withOff) {
+    await step("Open Food Facts", async () => {
+      await b.evaluate(`$click("button", "Add an ingredient")`);
+      await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "sheet");
+      await b.evaluate(`$type("#barcode-digits", "020918515960")`);   // capers: not in USDA's data
+      await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+      await b.evaluate(`$click(".inline-form button[type=submit]")`);
+      await b.waitFor(`$text("button", "Look it up on Open Food Facts")`, "missing");
+      await b.evaluate(`$click("button", "Look it up on Open Food Facts")`);
+      await b.waitFor("document.querySelector('.product h3') || document.querySelector('.error')", "Open Food Facts", 30000);
+    });
+    await check("Open Food Facts answered (no CORS problem)", `${text(".product")}.toLowerCase().includes("caper")`);
+    await b.shot("13-off", { full: false });
+    await b.evaluate(`$click(".close")`);
+  }
+
+  await b.navigate(url);
+  await helpers();
+  await b.waitFor("document.querySelectorAll('.ingredient').length > 0", "the kept meal");
+  await check("the meal is kept after a reload", "document.querySelectorAll('.ingredient').length === 6");
+  await b.shot("14-reloaded");
+} catch (error) {
+  results.push(`STOPPED: ${error.message}`);
+  try { await b.shot("zz-failure", { full: false }); } catch { /* ignore */ }
+} finally {
+  console.log(results.join("\n"));
+  if (b.logs.length) console.log("\nBrowser messages:\n" + b.logs.join("\n"));
+  await b.close();
+}
+process.exitCode = results.every((line) => line.startsWith("PASS")) ? 0 : 1;

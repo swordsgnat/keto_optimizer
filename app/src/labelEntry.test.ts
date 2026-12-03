@@ -1,0 +1,57 @@
+import { describe, expect, test } from "vitest";
+import { EMPTY_LABEL, labelFormFrom, parseLabelNumber, readLabel, type LabelForm } from "./labelEntry";
+
+const CHEDDAR: LabelForm = { ...EMPTY_LABEL, name: "Cheddar", serving: "28", kcal: "110", fat: "9", protein: "7", carbs: "<1" };
+
+test("label numbers", () => {
+  expect(parseLabelNumber("5")).toEqual({ value: 5, lessThan: false });
+  expect(parseLabelNumber("5 g")).toEqual({ value: 5, lessThan: false });
+  expect(parseLabelNumber("0,5g")).toEqual({ value: 0.5, lessThan: false });
+  expect(parseLabelNumber("120 kcal")).toEqual({ value: 120, lessThan: false });
+  expect(parseLabelNumber("<1g")).toEqual({ value: 0.5, lessThan: true });
+  expect(parseLabelNumber("less than 1 g")).toEqual({ value: 0.5, lessThan: true });
+  expect(parseLabelNumber("  ")).toBeNull();
+  expect(parseLabelNumber("five")).toBe("invalid");
+  expect(parseLabelNumber("-2")).toBe("invalid");
+});
+
+describe("readLabel", () => {
+  test("per serving becomes per 100", () => {
+    const result = readLabel(CHEDDAR);
+    expect(result.errors).toEqual({});
+    expect(result.basis).toBe("g");
+    expect(result.serving).toBe(28);
+    expect(result.per100!.fat).toBeCloseTo(32.142857, 5);
+    expect(result.per100!.carbs).toBeCloseTo(1.785714, 5);   // "<1" counts as 0.5 g
+    expect(result.per100!.fiber).toBeNull();
+    expect(result.notes).toEqual(['Total carbs "<1" counts as 0.5 g.']);
+    expect(result.warning).toBeNull();
+  });
+
+  test("what's missing or wrong is pointed out", () => {
+    expect(Object.keys(readLabel(EMPTY_LABEL).errors).sort()).toEqual(["carbs", "fat", "name", "protein", "serving"]);
+    expect(readLabel({ ...CHEDDAR, fat: "lots" }).errors.fat).toBe("Enter a number, such as 5 or <1.");
+    expect(readLabel({ ...CHEDDAR, serving: "0" }).errors.serving).toBeDefined();
+    expect(readLabel({ ...CHEDDAR, carbs: "2", fiber: "5" }).errors.fiber).toContain("can't be more than total carbs");
+    expect(readLabel({ ...CHEDDAR, serving: "10" }).errors.serving).toContain("more than the serving weighs");
+    expect(readLabel({ ...CHEDDAR, serving: "12", unit: "ml" }).errors).toEqual({});   // 100 ml can weigh more than 100 g
+  });
+
+  test("calories: worked out when blank, a warning when they don't fit", () => {
+    const blank = readLabel({ ...CHEDDAR, kcal: "" });
+    expect(blank.per100!.kcal).toBeCloseTo((9 * 9 + 4 * 7.5) / 0.28, 6);
+    expect(blank.notes).toContain("Calories are worked out from the fat, protein and carbs.");
+    expect(readLabel({ ...CHEDDAR, kcal: "200" }).warning).toBe(
+      "The calories (200 kcal) don't fit the fat, protein and carbs, which give about 111 kcal. Check the numbers against the label.");
+    const impossible = readLabel({ ...CHEDDAR, kcal: "300" });   // over 950 kcal per 100 g
+    expect(impossible.per100!.kcal).toBeCloseTo((9 * 9 + 4 * 7.5) / 0.28, 6);
+    expect(impossible.warning).toContain("Until then, the app uses the calories worked out from them.");
+  });
+});
+
+test("a form filled per serving from values per 100", () => {
+  const form = labelFormFrom("Sour Cream", "Ahold", { kcal: 200, fat: 16.67, protein: 3.33, carbs: 6.67, fiber: null }, "g", 30);
+  expect(form).toEqual({ name: "Sour Cream", brand: "Ahold", serving: "30", unit: "g", kcal: "60", fat: "5", protein: "1",
+                         carbs: "2", fiber: "" });
+  expect(labelFormFrom("Oil", null, { kcal: 884, fat: 100, protein: 0, carbs: 0, fiber: 0 }, "ml", null).serving).toBe("100");
+});

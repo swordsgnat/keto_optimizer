@@ -1,0 +1,122 @@
+import { explainProblem, roundingNote, STRATEGIES } from "../explain";
+import { formatAmount, formatChange, formatGrams, formatKcal, formatRatio } from "../format";
+import type { Suggestion } from "../ketoBalance";
+import type { MealState } from "../meal";
+import type { BalanceRun } from "./hooks";
+
+interface Props {
+  run: BalanceRun;
+  meal: MealState;   // the meal that was balanced (runs are shown only while it's unchanged)
+  onUse: (suggestion: Suggestion) => void;
+}
+
+/** Balance's answer: suggestions to choose from, or why the meal can't reach its goals. */
+export function Suggestions({ run, meal, onUse }: Props) {
+  if (run.running) {
+    return (
+      <p className="busy" role="status">
+        Balancing…
+      </p>
+    );
+  }
+  if (run.error !== null || run.result === null) {
+    return (
+      <div className="card problem" role="alert">
+        <h2>Balance didn't work.</h2>
+        <p>{run.error ?? "No answer came back."} Try again, or reload the page.</p>
+      </div>
+    );
+  }
+  const result = run.result;
+  if (result.status === "balanced") {
+    return (
+      <p className="card done" role="status">
+        Already balanced: the ratio is within 0.05 of your goal.
+      </p>
+    );
+  }
+  if (result.status !== "ok" || result.problem !== null) {
+    const explanation = explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio);
+    return (
+      <div className="card problem" role="alert">
+        <h2>{explanation.headline}</h2>
+        <p>{explanation.advice}</p>
+        {explanation.details.length > 0 && (
+          <ul>
+            {explanation.details.map((detail) => (
+              <li key={detail}>{detail}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  return (
+    <section aria-labelledby="suggestions-title" className="suggestions">
+      <h2 id="suggestions-title">{result.suggestions.length === 1 ? "Suggestion" : "Suggestions"}</h2>
+      <ol>
+        {result.suggestions.map((suggestion) => (
+          <SuggestionCard key={suggestion.strategy} suggestion={suggestion} meal={meal} onUse={onUse} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function SuggestionCard({ suggestion, meal, onUse }: { suggestion: Suggestion; meal: MealState; onUse: Props["onUse"] }) {
+  const strategy = STRATEGIES[suggestion.strategy];
+  const note = roundingNote(suggestion);
+  const titleId = `suggestion-${suggestion.strategy}`;
+  const unchanged = meal.ingredients.length - suggestion.changed.length;
+  return (
+    <li className="card suggestion" aria-labelledby={titleId}>
+      <div className="suggestion-head">
+        <h3 id={titleId}>{strategy.title}</h3>
+        <span className="suggestion-ratio">{formatRatio(suggestion.ratio)}</span>
+      </div>
+      <p className="muted">{strategy.description}</p>
+      <table className="changes">
+        <thead>
+          <tr>
+            <th scope="col">Ingredient</th>
+            <th scope="col">Now</th>
+            <th scope="col">Suggested</th>
+          </tr>
+        </thead>
+        <tbody>
+          {suggestion.changed.map((i) => {
+            const item = meal.ingredients[i];
+            return (
+              <tr key={item.id}>
+                <th scope="row">{item.name}</th>
+                <td>
+                  {formatAmount(item.amount)} {item.basis}
+                </td>
+                <td>
+                  <strong>
+                    {formatAmount(suggestion.amounts[i])} {item.basis}
+                  </strong>{" "}
+                  <span className="change">({formatChange(suggestion.amounts[i] - item.amount)})</span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {unchanged > 0 && (
+        <p className="muted">
+          {unchanged === 1 ? "1 other ingredient stays" : `${unchanged} other ingredients stay`} the same.
+        </p>
+      )}
+      {note !== null && <p className="note">{note}</p>}
+      <p className="muted">
+        Then: fat {formatGrams(suggestion.totals.fat ?? 0)} g · protein {formatGrams(suggestion.totals.protein ?? 0)} g ·{" "}
+        {meal.goals.netCarbs ? "net carbs" : "carbs"} {formatGrams(suggestion.totals.carbs ?? 0)} g ·{" "}
+        {formatKcal(suggestion.totals.kcal ?? 0)} kcal
+      </p>
+      <button type="button" className="primary" onClick={() => onUse(suggestion)}>
+        Use these amounts
+      </button>
+    </li>
+  );
+}

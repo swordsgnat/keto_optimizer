@@ -22,6 +22,15 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 - Phase 1 (food data) is built from the October 2026 USDA release. The kitchen check is done (2026-12-03): 25 products, 7 typed into `Food_Data/lookup_barcode.py` and 18 scanned with a phone through `Food_Data/scan_barcodes.py` (each lookup, verdict and note is in `Food_Data/scans/scans.jsonl`, git-ignored). USDA had 19, and 16 match the package; grits and semi-sweet morsels have outdated labels, and Siggi's 4% skyr has a wrong 2026 record. Of the 6 not in USDA, Open Food Facts had 4 (ketchup, capers, maple syrup, whole milk); 2 were in neither.
 - Phase 2 is done (2026-12-03). `app/src/ketoBalance.ts` ports the Python reference (`Optimizers/keto_balance.py`) using the `highs` npm package (HiGHS 1.16 in WebAssembly, through its model API). It matches the shared test meals (`test_vectors/meals.json`) and 8,000 random meals checked with `make_random_meals.py` and `checkParity.mjs`.
+- Phase 3 has a first working version (2026-12-03): the meal builder in `app/src/ui/` (React 19, Vite 8), checked end to end in headless Edge with `app/scripts/browserCheck.mjs`. Choices made while the user was away, still to be reviewed with them: default goal 2:1, working title "Keto Balance", Open Food Facts looked up only when the user taps a button, "<1 g" counted as 0.5 g, searched foods starting at 100 g, and the footer's disclaimer, attribution and privacy wording.
+
+## Web app structure
+
+- The logic is in `app/src/*.ts` and doesn't depend on React (the meal and its reducer in `meal.ts`, ingredient sources in `sources.ts`, plain-language results in `explain.ts`, label entry in `labelEntry.ts`), each with Vitest tests; React is only in `app/src/ui/`.
+- Balance runs in a Web Worker (`balanceWorker.ts`), started in `ui/hooks.ts` with `new Worker(new URL(...), { type: "module" })` so that Vite bundles it; it loads highs.wasm through `highs/runtime?url`. A run's results are shown only while the meal is unchanged (compared as Balance's input JSON).
+- `summarize` uses ketoBalance's `Meal` for the totals, so "on target" on the screen means Balance would find the meal already balanced.
+- Food data is fetched from `data/` next to the page (`base: "./"` in vite.config.ts, for GitHub Pages); `npm run build` copies all of `public/data` (about 59 MB) into `dist/`.
+- The meal (`keto-balance/meal/v1`) and products the user corrected or entered for a barcode (`keto-balance/products/v1`, by 14-digit key, found before USDA's) are kept in localStorage. Ingredient ids don't use `crypto.randomUUID`, which needs https.
 
 ## Balance in Python and TypeScript
 
@@ -74,7 +83,8 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Optimizer environment: `.venv` (git-ignored) is Python 3.14 with highspy and cvxopt: `py -V:3.14 -m venv .venv`, then `.venv/Scripts/python -m pip install -r requirements.txt`. The default `python` is 3.15, for which cvxopt has no release yet.
 - Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers` (includes `test_against_2p1.py`, which checks keto_balance against the 2.1 optimizer and is skipped without cvxopt)
 - Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`
-- Web app: Node.js 26 LTS is installed in `C:\Program Files\nodejs` (a shell started before the install needs it added to PATH). In `app/`: `npm install` once, `npm test` (Vitest), `npm run typecheck` (TypeScript 7).
+- Web app: Node.js 26 LTS is installed in `C:\Program Files\nodejs` (a shell started before the install needs it added to PATH). In `app/`: `npm install` once, `npm test` (Vitest), `npm run typecheck` (TypeScript 7), `npm run dev` (http://localhost:5173), `npm run build` then `npm run preview` (http://localhost:4173).
+- Browser check of the built app, while `npm run preview` serves it: `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder> [--off]` (screenshots of each step go to the folder; `--off` sends one barcode to Open Food Facts).
 - Parity check of the TypeScript Balance against the Python reference, on random meals made from the built food data: `.venv/Scripts/python Optimizers/make_random_meals.py 5000 [seed] | node app/scripts/checkParity.mjs`
 
 ## Conventions

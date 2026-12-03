@@ -1,0 +1,119 @@
+/**
+ * Balance's results in plain language: why a meal can't reach its goals (see
+ * keto_balance.explain for the codes and their numbers), and what each suggestion does.
+ */
+
+import { DEFAULT_TOLERANCE, type Conflict, type LimitName, type Problem, type Strategy, type Suggestion } from "./ketoBalance";
+import { formatGrams, formatKcal, formatRatio } from "./format";
+
+export interface Explanation {
+  headline: string;
+  advice: string;
+  details: string[];
+}
+
+export const STRATEGIES: Record<Strategy, { title: string; description: string }> = {
+  fewest: { title: "Fewest changes", description: "Changes as few ingredients as it can." },
+  spread: { title: "Spread it out", description: "Small changes to everything that isn't kept as is." },
+  favorites: { title: "Favor what I like", description: "More of what you like and less of what you don't." },
+};
+
+const LIMIT_NAMES: Record<LimitName, string> = { kcal: "Calories", fat: "Fat", protein: "Protein", carbs: "Carbs" };
+
+function limitAmount(name: LimitName, value: number): string {
+  return name === "kcal" ? `${formatKcal(value)} kcal` : `${formatGrams(value)} g`;
+}
+
+function conflictText(conflict: Conflict, target: number | null): string {
+  const limit = `${LIMIT_NAMES[conflict.limit]} ${conflict.side === "min" ? "of at least" : "of at most"} ${limitAmount(conflict.limit, conflict.value)}`;
+  const at = target === null ? "" : ` at ${formatRatio(target)}`;
+  if (conflict.closest === null) return `${limit}: without it, the meal could reach the goal.`;
+  return `${limit}: the closest this meal can come${at} is ${limitAmount(conflict.limit, conflict.closest)}.`;
+}
+
+/** Why a meal can't be balanced, from the problem in Balance's result and the meal's goal ratio. */
+export function explainProblem(problem: Problem, goalRatio: number | null = null): Explanation {
+  const value = (key: string): number | null => (typeof problem[key] === "number" ? (problem[key] as number) : null);
+  const text = (key: string): string => String(problem[key] ?? "");
+  const ratio = (key: string): string => formatRatio(value(key));
+  const targetValue = value("target") ?? goalRatio;
+  const target = formatRatio(targetValue);
+  switch (problem.code) {
+    case "no-ingredients":
+      return { headline: "Add an ingredient first.", advice: "Add the foods in your meal, then balance it.", details: [] };
+    case "bad-value":
+      return {
+        headline: "Something in the meal isn't a valid number.",
+        advice: "Check the amounts, limits and goal.",
+        details: problem.detail ? [text("detail")] : [],
+      };
+    case "no-protein-or-carbs":
+      return {
+        headline: "This meal has no ratio yet.",
+        advice: "The ratio compares fat with protein and carbs, and these ingredients can't supply any protein "
+          + "or carbs. Add a food that has some, or stop keeping one at zero.",
+        details: [],
+      };
+    case "ratio-too-high":
+      if (problem.limitsInTheWay) {
+        return {
+          headline: `This meal can't reach ${target} with the amounts you're keeping and their limits.`,
+          advice: `The highest it can reach is ${ratio("highest")}. Let more amounts change or loosen their limits, `
+            + "or lower your goal.",
+          details: [],
+        };
+      }
+      return {
+        headline: `This meal can't reach ${target}.`,
+        advice: `A meal's ratio can't be higher than its fattiest ingredient's, and the fattiest here is `
+          + `${text("fattiest")} at ${ratio("fattiestRatio")}. Add a fattier food, such as butter or oil, or `
+          + "lower your goal.",
+        details: [],
+      };
+    case "ratio-too-low":
+      if (problem.limitsInTheWay) {
+        return {
+          headline: `This meal can't get down to ${target} with the amounts you're keeping and their limits.`,
+          advice: `The lowest it can reach is ${ratio("lowest")}. Let more amounts change or loosen their limits, `
+            + "or raise your goal.",
+          details: [],
+        };
+      }
+      return {
+        headline: `This meal can't get down to ${target}.`,
+        advice: `A meal's ratio can't be lower than its leanest ingredient's, and the leanest here is `
+          + `${text("leanest")} at ${ratio("leanestRatio")}. Add a leaner food, such as lean meat, eggs or `
+          + "vegetables, or raise your goal.",
+        details: [],
+      };
+    case "limits-conflict": {
+      const conflicts = (problem.conflicts ?? []) as Conflict[];
+      if (conflicts.length === 0) {
+        return {
+          headline: "These goals can't all be met together.",
+          advice: "The amounts you're keeping and the limits rule each other out. Let more amounts change, or "
+            + "loosen a limit.",
+          details: [],
+        };
+      }
+      return {
+        headline: "The ratio can be reached, but not within every limit.",
+        advice: conflicts.length === 1 ? "Loosen this limit:" : "Loosen one of these limits:",
+        details: conflicts.map((conflict) => conflictText(conflict, targetValue)),
+      };
+    }
+    default:
+      return { headline: "This meal can't be balanced.", advice: `(Reason: ${problem.code}.)`, details: [] };
+  }
+}
+
+/** A note about rounding to the kitchen scale's steps, or null when there's nothing to say. */
+export function roundingNote(suggestion: Suggestion): string | null {
+  if (!suggestion.rounded) {
+    return "These amounts can't be rounded to whole grams without moving the ratio, so they keep a decimal.";
+  }
+  if (suggestion.tolerance !== null && suggestion.tolerance > DEFAULT_TOLERANCE + 1e-9) {
+    return `Rounding to whole grams moves the ratio a little, to ${formatRatio(suggestion.ratio)}.`;
+  }
+  return null;
+}
