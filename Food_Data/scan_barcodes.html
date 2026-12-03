@@ -82,6 +82,8 @@ const lines = new Map();             // code -> its line in the history
 
 function show(element, visible = true) { element.classList.toggle("hidden", !visible); }
 function status(text) { $("status").textContent = text; }
+// Readers return a UPC-A as 13 digits starting with 0; the package prints the 12 without it.
+function asPrinted(code) { return /^0\d{12}$/.test(code) ? code.slice(1) : code; }
 
 function loadScript({ src, integrity }) {
   return new Promise((resolve, reject) => {
@@ -160,7 +162,7 @@ async function scan() {
   try {
     if (video.readyState >= video.HAVE_CURRENT_DATA) {
       const [found] = await detector.detect(video);
-      const code = found?.rawValue;
+      const code = asPrinted(found?.rawValue ?? "");
       if (scanning && code && !(code === pause.code && Date.now() < pause.until)) {
         if (code === lastRead) {
           scanning = false;
