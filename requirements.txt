@@ -1,3 +1,6 @@
 # Optimizers/keto_balance.py, the reference version of the web app's Balance feature.
 # The food-data scripts need only the standard library.
 highspy>=1.16
+# The 2.1 optimizer, which Optimizers/test_against_2p1.py checks keto_balance.py against.
+# CVXOPT has no release for Python 3.15 yet; use Python 3.14 or earlier to run it.
+cvxopt>=1.3.3; python_version < "3.15"

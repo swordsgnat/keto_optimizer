@@ -649,10 +649,12 @@ class Opti_Meal:
         cal_gram_ratios                 = []
         ml_gram_ratios                  = []
 
-        # build all the relevant matricies in one for loop  
+        # build all the relevant matricies in one for loop
+        # (as floats: if every value in a list were a whole number, cvxopt would make an integer matrix,
+        # which it can't combine with the variables)
         for ingredient in self.__opti_ingredients_dict.values():
-            ingredient_minima.append                        ( ingredient.get_grams_minimum()                            )
-            ingredient_maxima.append                        ( ingredient.get_grams_maximum()                            ) 
+            ingredient_minima.append                        ( float(ingredient.get_grams_minimum())                     )
+            ingredient_maxima.append                        ( float(ingredient.get_grams_maximum())                     )
             gram_targets.append                             ( ingredient.get_target_grams()                             )
             points_per_gram.append                          ( ingredient.get_points_per_gram()                          )                                             
             if ingredient.get_use_in_objective_function():
@@ -660,11 +662,11 @@ class Opti_Meal:
             else:
                 use_in_objective_function_flags.append      ( 0.0                                                       )
                                              
-            fat_gram_ratios.append                          ( ingredient.get_food_type().get_fat_gram_ratio()           )
-            protein_gram_ratios.append                      ( ingredient.get_food_type().get_protein_gram_ratio()       )
-            carbs_gram_ratios.append                        ( ingredient.get_food_type().get_carbs_gram_ratio()         )
-            cal_gram_ratios.append                          ( ingredient.get_food_type().get_cal_gram_ratio()           )
-            ml_gram_ratios.append                           ( ingredient.get_food_type().get_ml_gram_ratio()            )
+            fat_gram_ratios.append                          ( float(ingredient.get_food_type().get_fat_gram_ratio())    )
+            protein_gram_ratios.append                      ( float(ingredient.get_food_type().get_protein_gram_ratio()))
+            carbs_gram_ratios.append                        ( float(ingredient.get_food_type().get_carbs_gram_ratio())  )
+            cal_gram_ratios.append                          ( float(ingredient.get_food_type().get_cal_gram_ratio())    )
+            ml_gram_ratios.append                           ( float(ingredient.get_food_type().get_ml_gram_ratio())     )
                                              
         # add physicality constraint (i.e. non-negative constraint) 
         optimization.addconstraint( opt_food_grams >= 0 )
@@ -761,15 +763,18 @@ class Opti_Meal:
         # reducing the list to a single value
         #
         # NB: Remember, the library always drives to minimize the objective function as a base case
-        # NB: we hack a "maximization" by still trying to minimize, but just setting everything negative! 
+        # NB: we hack a "maximization" by still trying to minimize, but just setting everything negative!
+        # NB: the leading 0.0 only keeps the list from being empty, so max and min leave it out: as a term
+        #     of its own, it would cap the minimum at 0 and make max-min do nothing
+        terms = objective_function[1:] or objective_function
         if self.__objective_function_type   == 1:                       # minimize
             objective_function = sum(objective_function     )
         elif self.__objective_function_type == 2:                       # maximize (minimizing the negative)
-            objective_function = sum(-1 * objective_function)
+            objective_function = -sum(objective_function    )           # (not sum(-1 * list): that empties the list)
         elif self.__objective_function_type == 3:                       # min-max (shrink the single largest value as much as possible)
-            objective_function = max(objective_function     )
-        elif self.__objective_function_type == 4:                       # max-min (grow the smallest value as much as possible; minimize the negative of the smallest)  
-            objective_function = -1 * min(objective_function)                               
+            objective_function = max(terms                  )
+        elif self.__objective_function_type == 4:                       # max-min (grow the smallest value as much as possible; minimize the negative of the smallest)
+            objective_function = -1 * min(terms             )
 
         # add the objective function to the optimization 
         if self.__objective_function_type == 0:
@@ -788,12 +793,20 @@ class Opti_Meal:
         # optimize the system in a try-catch for cleanliness
         try:
            optimization.solve() 
-        except Exception as e: 
+        except Exception as e:
             print("\nERROR: Optimizer complained! \"" + str(e) +"\"")
             return False
-                
+
+        # a failed optimization doesn't always throw an error: an impossible meal (or an objective without a limit)
+        # just leaves no answer, so check. "unknown" keeps the solver's last, approximate answer, as before.
+        if optimization.status in ('primal infeasible', 'dual infeasible') or opt_food_grams.value is None:
+            print("\nERROR: Optimizer found no answer! (status \"" + str(optimization.status) + "\")")
+            return False
+        if optimization.status != 'optimal' and self.__debug:
+            print("\nWARNING: Optimizer stopped before converging (status \"" + str(optimization.status) + "\"); " +
+                  "the answer is approximate")
+
         # adjust all the food totals
-        # TODO check state of optimization, since failed optimization DOESN'T always throw an error 
         for ingredient, new_amount in zip(self.__opti_ingredients_dict.values(), opt_food_grams.value):
             ingredient.set_grams(new_amount)
 

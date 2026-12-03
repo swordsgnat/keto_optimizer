@@ -20,7 +20,7 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 ## Status
 
-- Phase 1 (food data) is built from the October 2026 USDA release; the user is checking about 20 kitchen products with `Food_Data/lookup_barcode.py`.
+- Phase 1 (food data) is built from the October 2026 USDA release. The user is checking about 20 kitchen products with `Food_Data/lookup_barcode.py`: 7 so far. Tofu, tortillas, rice vinegar, lemon juice and ketchup (Open Food Facts only) match; grits and semi-sweet morsels have outdated USDA labels.
 - Phase 2: the Python reference (`Optimizers/keto_balance.py`) and the shared test meals (`test_vectors/meals.json`) are done. The TypeScript port goes in `app/` and waits for Node.js, which isn't installed yet.
 
 ## Porting Balance to TypeScript
@@ -38,6 +38,7 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 - USDA label data can be years old: the grits record is from a 2018 label that no longer matches the package. Show the source and `updatedYear`, show values per serving as printed, and make "edit to match my package" quick (saved on the device).
 - Labels round anything under 0.5 g per serving to 0 g. With a tiny serving (lemon juice, 1 tsp) the zeros can hide up to 10 g per 100 ml. The user decided (2026-12-03) that more precise sources win over label zeros: the build fills them from USDA lab values for common staples (heavy cream, eggs, bacon, butter, mayonnaise, lemon and lime juice, mustard, cooking spray), only when consistent with the label. Name matching beyond a curated list proved unreliable (honey matched to blueberries). For other products, the app should offer a "more precise match" from generic foods for the user to confirm, and warn lightly when the amount used is far above the serving.
 - USDA and Open Food Facts are each out of date for some products (morsels: USDA 2022 label had 8 g carbs, Open Food Facts and the package say 9 g). When both are available and disagree, show both and let the user pick or edit.
+- Labels may print "<1g" for any amount under 1 g (the morsels' protein). "Enter from label" should accept it (0.5 g, the midpoint, is a proposal; not yet decided).
 - The Open Food Facts fallback is needed: a store-brand ketchup wasn't in USDA at all but was in Open Food Facts. Its codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`).
 
 ## Food data format (the contract with the app)
@@ -57,8 +58,8 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Build the food data: `python -I Food_Data/food_data.py` (about 30 s; reads the newest .zip or .json download in each Food_Data/ dataset folder)
 - Food-data tests: `python -I -m unittest discover -s Food_Data`
 - Look up barcodes: `python -I Food_Data/lookup_barcode.py <barcode> ...` (10 or 11 typed digits are completed; prints an Open Food Facts link when USDA has no match)
-- Optimizer environment: `.venv` (git-ignored) has highspy (`.venv/Scripts/python -m pip install -r requirements.txt`). The 2.1 optimizer needs cvxopt, which has no Python 3.15 release.
-- Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers`
+- Optimizer environment: `.venv` (git-ignored) is Python 3.14 with highspy and cvxopt: `py -V:3.14 -m venv .venv`, then `.venv/Scripts/python -m pip install -r requirements.txt`. The default `python` is 3.15, for which cvxopt has no release yet.
+- Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers` (includes `test_against_2p1.py`, which checks keto_balance against the 2.1 optimizer and is skipped without cvxopt)
 - Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`
 
 ## Conventions

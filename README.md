@@ -24,6 +24,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `Optimizers/keto_balance.py` | The web app's Balance feature in Python, the reference for the app's TypeScript version: changes a meal's amounts as little as possible to reach a target ratio, solved with [HiGHS](https://highs.dev/). |
 | `Optimizers/make_meal_vectors.py`, `test_vectors/meals.json` | Test meals and the results the web app must reproduce. |
 | `Optimizers/test_keto_balance.py` | Tests for `keto_balance.py`. |
+| `Optimizers/test_against_2p1.py` | Checks `keto_balance.py` against the 2.1 optimizer, where the two should agree (skipped without CVXOPT). |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
@@ -33,8 +34,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 ## Requirements
 
 - Python 3
-- highspy, for `keto_balance.py`: `pip install -r requirements.txt` (ideally in a virtual environment, `python -m venv .venv`)
-- CVXOPT, for the 2.1 optimizer: `pip install cvxopt` (it has no release for Python 3.15 yet; use Python 3.13 or earlier)
+- highspy, for `keto_balance.py`, and CVXOPT, for the 2.1 optimizer: `pip install -r requirements.txt`, ideally in a virtual environment. CVXOPT has no release for Python 3.15 yet, so use Python 3.14 or earlier to run the 2.1 optimizer (on Windows: `py install 3.14`, then `py -V:3.14 -m venv .venv`).
 
 The food-data scripts use only Python's standard library.
 
@@ -48,7 +48,7 @@ The food-data scripts use only Python's standard library.
 
 If the meal gives the kitchen scale's step (the app will use 1 g), amounts are then rounded to it while keeping the ratio within ±0.05 (or ±0.1, then ±0.2, when that's impossible). When no amounts work, it says why: no ingredient is fatty (or lean) enough, a lock or limit is in the way, or a calorie or nutrient limit conflicts with the ratio, with the closest value possible. The docstring at the top of the file describes the meal format, and `test_vectors/meals.json` has examples.
 
-To run its tests and rebuild the shared test meals:
+Its tests include a check against the 2.1 optimizer, which was written separately and uses a different solver: the two must find the same amount when only one ingredient can change, and agree on which meals can reach their ratio at all. To run the tests and rebuild the shared test meals:
 
 ```
 .venv/Scripts/python -m unittest discover -s Optimizers
