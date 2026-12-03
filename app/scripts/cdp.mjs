@@ -58,7 +58,7 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     const end = Date.now() + timeout;
     let last;
     while (Date.now() < end) {
-      try { if (await evaluate(`Boolean(${expression})`)) return; } catch (error) { last = error; }
+      try { if (await evaluate(`Promise.resolve(${expression}).then(Boolean)`)) return; } catch (error) { last = error; }
       await sleep(100);
     }
     throw new Error(`timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);

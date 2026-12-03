@@ -32,7 +32,7 @@ const b = await launch(browserAt >= 0 ? flags[browserAt + 1] : EDGE, outDir, {
 const results = [];
 const check = async (name, expression) => {
   let ok = false, detail = "";
-  try { ok = await b.evaluate(`Boolean(${expression})`); } catch (error) { detail = error.message; }
+  try { ok = await b.evaluate(`Promise.resolve(${expression}).then(Boolean)`); } catch (error) { detail = error.message; }
   results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   return ok;
 };

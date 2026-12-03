@@ -17,6 +17,8 @@ import { NumberField } from "./NumberField";
 
 type Tab = "barcode" | "search" | "label";
 
+const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it from the label";
+
 const TABS: [Tab, string][] = [
   ["barcode", "Barcode"],
   ["search", "Search foods"],
@@ -144,7 +146,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       const found = await lookUpBarcode(food.data, code);
       show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
     } catch (error) {
-      show({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+      show({ kind: "error", message: navigator.onLine ? (error instanceof Error ? error.message : String(error)) : OFFLINE });
     }
   };
   const lookUp = (event: FormEvent) => {
@@ -166,7 +168,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       const product = await fetchOffProduct(key);
       show(product === null ? { kind: "off-missing", key } : { kind: "off", key, product });
     } catch (error) {
-      show({ kind: "off-error", key, message: error instanceof Error ? error.message : String(error) });
+      show({ kind: "off-error", key, message: navigator.onLine ? (error instanceof Error ? error.message : String(error)) : "you're offline" });
     }
   };
 
@@ -212,7 +214,14 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       <div aria-live="polite">
         {food.data === null && <p className="busy">Loading the food data…</p>}
         {state.kind === "looking" && <p className="busy">Looking it up…</p>}
-        {state.kind === "error" && <p className="error">The lookup didn't work: {state.message}</p>}
+        {state.kind === "error" && (
+          <div>
+            <p className="error">The lookup didn't work: {state.message}</p>
+            <button type="button" className="secondary" onClick={() => fromScratch(null)}>
+              Enter from the label
+            </button>
+          </div>
+        )}
         {state.kind === "invalid" && (
           <p className="error">
             That isn't a valid barcode. Check the digits, including the small ones printed at the start and end.

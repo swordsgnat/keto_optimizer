@@ -34,7 +34,9 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/src/barcodes.ts`, `foodData.ts`, `openFoodFacts.ts`, `nutrition.ts` | Barcode handling and food-data lookup, as in the Python scripts, and the Open Food Facts fallback. |
 | `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
 | `app/src/scanner.ts` | Camera scanning: the browser's own barcode reader where it has one, or zxing-cpp in WebAssembly, bundled with the app. |
+| `app/sw/sw.js`, `app/scripts/serviceWorkerPlugin.ts` | The service worker, which keeps the app and its food data on the device so that it can be installed and works offline, and the build step that lists the app's files in it. |
 | `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step. |
+| `app/scripts/offlineCheck.mjs` | Checks in headless Edge that the browser can install the built app, and that it opens and works with the network off. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
@@ -90,6 +92,8 @@ npm run build && npm run preview  # the built app: http://localhost:4173
 ```
 
 With the built app being served, `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder>` runs through the main uses in headless Edge and saves a screenshot of each step (add `--off` to include an Open Food Facts lookup).
+
+The built app can be installed from the browser ("Install app", or "Add to Home Screen" on a phone) and works offline. The first visit keeps the app and the foods without barcodes on the device (about 7 MB). Branded products are split into 1,000 files of about 57 KB each, and each file is kept once a barcode in it has been looked up, so products looked up before are found offline. Looking up a new barcode, or anything on Open Food Facts, needs a connection; offline, the app says so and offers to enter the product from its label. Only the built app has the service worker that does this, not `npm run dev`. `node app/scripts/offlineCheck.mjs <output folder>` checks that the browser can install it and that it works with the network off (it serves `app/dist` itself).
 
 ## Building the app's food data
 
@@ -150,9 +154,8 @@ python -m unittest discover -s Food_Data
 
 ## Plans
 
-The web app runs in a browser (see "Running the web app"). Still to come:
+The web app runs in a browser, scans barcodes with the camera, saves meals, and can be installed and used offline (see "Running the web app"). Still to come:
 
-- Scanning barcodes with the phone's camera, working offline as an installable app, and saved meals.
 - Optional goals for calories, protein and carbohydrates, household measures and day plans, kept out of the way until needed.
 - Polish, accessibility checks, testing with users, and a public release.
 

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { serviceWorker } from "./scripts/serviceWorkerPlugin.ts";
 
 // `npm run dev:phone` serves the app over https on the local network, so that a phone's camera
 // works (it needs a secure page). It uses the self-signed certificate that
@@ -19,7 +20,7 @@ function phoneHttps() {
 
 export default defineConfig(({ mode }) => ({
   base: "./",   // relative paths, so the built app works from any folder (such as GitHub Pages)
-  plugins: [react()],
+  plugins: [react(), serviceWorker()],
   worker: { format: "es" },
   server: mode === "phone" ? { https: phoneHttps(), host: true } : {},
   test: { include: ["src/**/*.test.ts"] },
