@@ -1,0 +1,29 @@
+# Raw USDA FoodData Central downloads: several GB, and GitHub rejects files
+# over 100 MB. See README.md for where to download them.
+Food_Data/Branded/
+Food_Data/FNDDS/
+Food_Data/Foundation_Foods/
+Food_Data/Full Download of All Data Types/
+Food_Data/SR_Legacy/
+Food_Data/*.pdf
+
+# Generated SQLite databases; rebuild them with the scripts in Food_Data/
+Food_Data/SQL/
+
+# Charlie Foundation food table: left out until its republishing terms are checked
+Food_Data/Charlie Foundation/
+
+# Old zipped copies of scripts (".piz" is a renamed .zip); git history replaces these
+*.piz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
