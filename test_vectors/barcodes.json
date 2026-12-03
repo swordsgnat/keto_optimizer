@@ -1,0 +1,18 @@
+{
+  "description": "Barcode cases shared by the Python data pipeline (Food_Data/food_data.py) and the web app. Each input must map to exactly these 14-digit GTIN keys, in this order.",
+  "cases": [
+    {"input": "036000291452", "keys": ["00036000291452"], "note": "UPC-A"},
+    {"input": "36000291452", "keys": ["00036000291452"], "note": "UPC-A with its leading zero dropped"},
+    {"input": "0 36000 29145 2", "keys": ["00036000291452"], "note": "spaces are ignored"},
+    {"input": "000036000291452", "keys": ["00036000291452"], "note": "extra leading zeros beyond 14 digits are dropped"},
+    {"input": "4006381333931", "keys": ["04006381333931"], "note": "EAN-13"},
+    {"input": "10036000291459", "keys": ["10036000291459"], "note": "GTIN-14"},
+    {"input": "96385074", "keys": ["00000096385074"], "note": "EAN-8"},
+    {"input": "04252614", "keys": ["00042100005264"], "note": "UPC-E, expanded to UPC-A"},
+    {"input": "01234565", "keys": ["00000001234565", "00012345000065"], "note": "8 digits valid both as EAN-8 and as UPC-E"},
+    {"input": "036000291453", "keys": [], "note": "wrong check digit"},
+    {"input": "123036000291452", "keys": [], "note": "more than 14 digits that aren't leading zeros"},
+    {"input": "0123456", "keys": [], "note": "fewer than 8 digits"},
+    {"input": "", "keys": [], "note": "empty"}
+  ]
+}

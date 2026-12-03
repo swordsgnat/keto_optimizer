@@ -1,0 +1,248 @@
+"""
+Tests for food_data.py.
+
+Run from the repository root:
+    python -m unittest discover -s Food_Data -v
+"""
+
+import collections
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import food_data as fd
+
+VECTORS = Path(__file__).resolve().parent.parent / "test_vectors" / "barcodes.json"
+
+
+def nutrient(nid, amount, unit="g"):
+    return {"nutrient": {"id": nid, "unitName": unit}, "amount": amount}
+
+
+def branded(gtin, name="TEST FOOD", unit="g", modified="1/1/2024", fdc_id=1, discontinued=None,
+            fat=10, protein=5, carbs=3, fiber=1, kcal=150):
+    food = {"fdcId": fdc_id, "description": name, "gtinUpc": gtin, "brandOwner": "OWNER",
+            "servingSize": 30, "servingSizeUnit": unit, "householdServingFullText": "2 Tbsp",
+            "modifiedDate": modified,
+            "foodNutrients": [nutrient(1004, fat), nutrient(1003, protein), nutrient(1005, carbs),
+                              nutrient(1079, fiber), nutrient(1008, kcal, "KCAL")]}
+    if discontinued:
+        food["discontinuedDate"] = discontinued
+    return food
+
+
+class BarcodeTests(unittest.TestCase):
+    def test_shared_vectors(self):
+        for case in json.loads(VECTORS.read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(case["note"]):
+                self.assertEqual(fd.barcode_keys(case["input"]), case["keys"])
+
+    def test_check_digit(self):
+        self.assertEqual(fd.gtin_check_digit("03600029145"), "2")
+        self.assertEqual(fd.gtin_check_digit("400638133393"), "1")
+
+    def test_upce_expansion_rules(self):
+        # UPC-E's last data digit decides how the code expands; one case per rule.
+        cases = {"123450": "1200000345", "123453": "1230000045",
+                 "123454": "1234000005", "123457": "1234500007"}
+        for upce_data, upca_body in cases.items():
+            with self.subTest(upce_data):
+                check = fd.gtin_check_digit("0" + upca_body)
+                self.assertEqual(fd.expand_upce("0" + upce_data + check), "0" + upca_body + check)
+
+    def test_upce_needs_number_system_0_or_1(self):
+        self.assertIsNone(fd.expand_upce("96385074"))
+
+    def test_shard_uses_digits_before_check_digit(self):
+        self.assertEqual(fd.shard_of("00036000291452"), "145")
+
+
+class NutrientTests(unittest.TestCase):
+    def test_priority_order(self):
+        values = fd.extract_nutrients([nutrient(1050, 9), nutrient(1005, 4)])
+        self.assertEqual(values["carbs"], 4)
+
+    def test_fallbacks_and_units(self):
+        values = fd.extract_nutrients([
+            nutrient(2047, 100, "KCAL"),        # Atwater general energy
+            nutrient(1085, 2500, "mg"),         # total fat (NLEA) in mg
+            nutrient(1053, 3),                  # adjusted protein
+            nutrient(2039, 7),                  # "Carbohydrates"
+            nutrient(2033, 1.5),                # AOAC fiber
+        ])
+        self.assertEqual(values, {"kcal": 100, "fat": 2.5, "protein": 3, "carbs": 7, "fiber": 1.5})
+
+    def test_energy_in_kilojoules_only(self):
+        values = fd.extract_nutrients([nutrient(1062, 418.4, "kJ")])
+        self.assertAlmostEqual(values["kcal"], 100)
+
+    def test_missing_values_are_none(self):
+        self.assertEqual(fd.extract_nutrients([]), dict.fromkeys(fd.NUTRIENTS))
+
+    GOOD = {"kcal": 100, "fat": 5, "protein": 5, "carbs": 5, "fiber": 1}
+
+    def check(self, basis="g", **changes):
+        values = {**self.GOOD, **changes}
+        problem, repairs = fd.check_values(values, basis)
+        return problem, repairs, values
+
+    def test_plausible_values_pass_unchanged(self):
+        self.assertEqual(self.check(), (None, [], self.GOOD))
+
+    def test_small_negative_becomes_zero_but_large_is_rejected(self):
+        problem, repairs, values = self.check(carbs=-0.4)
+        self.assertIsNone(problem)
+        self.assertEqual(values["carbs"], 0)
+        self.assertEqual(self.check(fat=-3)[0], "negative value")
+
+    def test_missing_macro_filled_only_when_energy_accounts_for_it(self):
+        problem, repairs, values = self.check(kcal=884, fat=100, protein=None, carbs=None)  # an oil
+        self.assertIsNone(problem)
+        self.assertEqual((values["protein"], values["carbs"]), (0, 0))
+        self.assertEqual(self.check(kcal=500, fat=35, protein=None, carbs=5)[0], "missing protein")
+        self.assertEqual(self.check(kcal=None, carbs=None)[0], "missing kcal and carbs")
+
+    def test_energy_estimated_when_missing_or_impossible(self):
+        problem, repairs, values = self.check(kcal=None)
+        self.assertEqual(values["kcal"], 9 * 5 + 4 * 10)
+        self.assertEqual(repairs, ["missing energy estimated from macros"])
+        problem, repairs, values = self.check(kcal=1000, fat=100, protein=0, carbs=0)
+        self.assertEqual(values["kcal"], 900)
+
+    def test_macro_total_limit_depends_on_basis(self):
+        syrup = {"fat": 0, "protein": 0, "carbs": 120, "kcal": 480}
+        self.assertEqual(self.check("g", **syrup)[0], "fat + protein + carbs too high")
+        self.assertIsNone(self.check("ml", **syrup)[0])
+
+    def test_fiber_larger_than_carbs_is_dropped(self):
+        values = {"kcal": 50, "fat": 0, "protein": 0, "carbs": 5, "fiber": 9}
+        self.assertTrue(fd.clean_fiber(values))
+        self.assertIsNone(values["fiber"])
+
+    def test_energy_mismatch(self):
+        self.assertFalse(fd.energy_mismatch({"kcal": 100, "fat": 10, "protein": 1, "carbs": 1}))
+        self.assertTrue(fd.energy_mismatch({"kcal": 500, "fat": 10, "protein": 1, "carbs": 1}))
+
+    def test_compact(self):
+        self.assertEqual(fd.compact(3.0), 3)
+        self.assertEqual(fd.compact(3.14159), 3.14)
+        self.assertIsNone(fd.compact(None))
+
+
+class ReadingTests(unittest.TestCase):
+    FOODS = [{"description": "tricky ], { text", "n": [1, {"x": "]"}]}, {"description": "plain"}]
+
+    def write(self, folder, text, name="data.json"):
+        path = Path(folder) / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_reads_every_food_across_chunk_boundaries(self):
+        text = json.dumps({"BrandedFoods": self.FOODS}, indent=1)
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, text)
+            for chunk_size in (3, 7, 64, 1 << 20):
+                with self.subTest(chunk_size=chunk_size):
+                    self.assertEqual(list(fd.iter_foods(path, "BrandedFoods", chunk_size)), self.FOODS)
+
+    def test_reads_inside_zip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "FoodData_Central_branded_food_json_2026-10-29.zip"
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("anything.json", json.dumps({"BrandedFoods": self.FOODS}))
+            self.assertEqual(list(fd.iter_foods(path, "BrandedFoods")), self.FOODS)
+
+    def test_truncated_file_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, '{"BrandedFoods": [{"a": 1},')
+            with self.assertRaises(ValueError):
+                list(fd.iter_foods(path, "BrandedFoods"))
+
+    def test_release_dates(self):
+        self.assertEqual(fd.release_of("FoodData_Central_branded_food_json_2026-10-29.zip"), "2026-10-29")
+        self.assertEqual(fd.release_of("FoodData_Central_sr_legacy_food_json_2018-04.zip"), "2018-04")
+        self.assertEqual(fd.release_of("surveyDownload.json"), "unknown")
+
+
+class BuildTests(unittest.TestCase):
+    def build(self, foods):
+        stats, examples = collections.Counter(), collections.defaultdict(list)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "branded.json"
+            path.write_text(json.dumps({"BrandedFoods": foods}), encoding="utf-8")
+            return fd.build_branded(path, stats, examples), stats
+
+    def test_branded_record(self):
+        barcodes, stats = self.build([branded("036000291452", unit="ml", fdc_id=7)])
+        record = dict(zip(fd.BRANDED_FIELDS, barcodes["00036000291452"]))
+        self.assertEqual(record, {"name": "TEST FOOD", "brand": "OWNER", "basis": "ml", "kcal": 150,
+                                  "fat": 10, "protein": 5, "carbs": 3, "fiber": 1, "serving": 30,
+                                  "servingUnit": "ml", "household": "2 Tbsp", "fdcId": 7})
+        self.assertEqual(stats["kept, per 100 ml"], 1)
+
+    def test_newest_record_wins_and_discontinued_loses(self):
+        barcodes, stats = self.build([
+            branded("036000291452", name="OLD", modified="1/1/2020", fdc_id=1),
+            branded("36000291452", name="NEW", modified="2/1/2024", fdc_id=2),
+            branded("036000291452", name="GONE", modified="3/1/2025", fdc_id=3, discontinued="4/1/2025"),
+        ])
+        self.assertEqual(barcodes["00036000291452"][0], "NEW")
+        self.assertEqual(stats["barcode seen more than once (newest kept)"], 2)
+
+    def test_unusable_products_are_skipped(self):
+        barcodes, stats = self.build([
+            branded("036000291453"),                      # bad check digit
+            branded("036000291452", fat=90, carbs=40),    # more than 100 g per 100 g
+        ])
+        self.assertEqual(barcodes, {})
+        self.assertEqual(stats["skipped: no valid barcode"], 1)
+        self.assertEqual(stats["skipped: fat + protein + carbs too high"], 1)
+
+    def test_portions(self):
+        food = {"foodPortions": [
+            {"amount": 1.0, "modifier": "cup, chopped", "gramWeight": 150,
+             "measureUnit": {"name": "undetermined"}},
+            {"value": 2.0, "measureUnit": {"name": "tablespoon"}, "gramWeight": 33.9},
+            {"value": 1.0, "measureUnit": {"name": "RACC"}, "gramWeight": 30},
+            {"portionDescription": "1 cup", "modifier": "10205", "gramWeight": 246},
+            {"portionDescription": "Quantity not specified", "modifier": "90000", "gramWeight": 246},
+            {"portionDescription": "1 cup", "gramWeight": 240},
+            {"portionDescription": "no weight", "gramWeight": 0},
+        ]}
+        self.assertEqual(fd.portions_of(food),
+                         [["1 cup, chopped", 150], ["2 tablespoon", 33.9], ["1 cup", 246]])
+
+    def test_write_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "barcodes").mkdir()
+            (out / "barcodes" / "999.json").write_text("{}", encoding="utf-8")   # left from an older build
+            record = ["X", None, "g", 1, 0, 0, 0, 0, None, None, None, 5]
+            meta = fd.write_output(out, [[1, "Butter", "sr", 717, 81, 1, 0, 0, []]],
+                                   {"00036000291452": record}, {"branded": "2026-10-29"})
+            self.assertEqual(sorted(p.name for p in (out / "barcodes").iterdir()), ["145.json"])
+            shard = json.loads((out / "barcodes" / "145.json").read_text(encoding="utf-8"))
+            self.assertEqual(shard, {"items": {"00036000291452": record}})
+            self.assertEqual(meta["barcodes"]["count"], 1)
+            self.assertEqual(json.loads((out / "meta.json").read_text(encoding="utf-8")), meta)
+
+    def test_lookup_finds_products_like_the_app(self):
+        import lookup_barcode
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9]
+            fd.write_output(out, [], {"00036000291452": cream}, {"branded": "2026-10-29"})
+            lookup = lookup_barcode.Lookup(out)
+            keys, key, product = lookup.find("36000291452")   # leading zero dropped
+            self.assertEqual((key, product["name"], product["basis"]), ("00036000291452", "HEAVY CREAM", "ml"))
+            text = lookup_barcode.report(lookup, "036000291452")
+            self.assertIn('Per serving (15 ml, "1 Tbsp"): 51 kcal · fat 5.4 g', text)
+            self.assertIn("ratio, fat : (protein + net carbs): 7.20 : 1", text)   # 36 / (2 + 3 - 0)
+            self.assertIn("Not in the USDA data", lookup_barcode.report(lookup, "4006381333931"))
+            self.assertIn("Not a valid barcode", lookup_barcode.report(lookup, "036000291453"))
+
+
+if __name__ == "__main__":
+    unittest.main()

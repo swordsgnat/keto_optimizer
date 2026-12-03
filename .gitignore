@@ -10,6 +10,9 @@ Food_Data/*.pdf
 # Generated SQLite databases; rebuild them with the scripts in Food_Data/
 Food_Data/SQL/
 
+# Generated app food data (about 55 MB); rebuild it with Food_Data/food_data.py
+app/public/data/
+
 # Charlie Foundation food table: not published
 Food_Data/Charlie Foundation/
 

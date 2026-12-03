@@ -1,0 +1,544 @@
+"""
+Build the food data for the keto meal-builder web app from USDA FoodData Central
+JSON downloads.
+
+Output (default: app/public/data/ in this repository):
+  meta.json           dataset versions, field lists, counts and the barcode file scheme
+  generic.json        SR Legacy, Foundation and FNDDS foods (no barcodes), for offline search
+  barcodes/NNN.json   branded products keyed by 14-digit GTIN, split into 1,000 small files
+                      by three digits of the barcode, so the app downloads one file per scan
+
+Nutrient values are per 100 g, except branded products whose "basis" is "ml":
+USDA reports those per 100 ml.
+
+Put each JSON download from https://fdc.nal.usda.gov/ (the .zip, no need to unzip it)
+in its folder: Food_Data/Branded, Foundation_Foods, SR_Legacy and FNDDS.
+
+Usage:
+  python Food_Data/food_data.py              # use the newest download in each folder
+  python Food_Data/food_data.py --out DIR    # write the output somewhere else
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import contextlib
+import datetime as dt
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+FOOD_DATA_DIR = Path(__file__).resolve().parent
+DEFAULT_OUT = FOOD_DATA_DIR.parent / "app" / "public" / "data"
+FORMAT_VERSION = 1
+
+# name -> (folder under Food_Data/, top-level JSON key, download name pattern (.zip or .json))
+DATASETS = {
+    "branded": ("Branded", "BrandedFoods", "*branded_food_json_*"),
+    "foundation": ("Foundation_Foods", "FoundationFoods", "*foundation_food_json_*"),
+    "sr_legacy": ("SR_Legacy", "SRLegacyFoods", "*sr_legacy_food_json_*"),
+    "fndds": ("FNDDS", "SurveyFoods", "*survey_food_json_*"),
+}
+# generic dataset -> short source tag stored with each food
+GENERIC_SOURCES = {"sr_legacy": "sr", "foundation": "foundation", "fndds": "fndds"}
+
+BRANDED_FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber",
+                  "serving", "servingUnit", "household", "fdcId"]
+GENERIC_FIELDS = ["id", "name", "source", "kcal", "fat", "protein", "carbs", "fiber", "portions"]
+PORTION_FIELDS = ["label", "grams"]
+MAX_PORTIONS = 6
+
+# Barcode files: a GTIN-14 key's digits [SHARD_START:SHARD_END] name its file.
+# These are the last digits before the check digit, which are spread evenly.
+SHARD_START, SHARD_END = 10, 13
+
+
+# ----------------------------------------------------------------------------- nutrients
+
+# USDA nutrient IDs for each value we keep, in priority order: the first one present wins.
+NUTRIENT_IDS = {
+    "kcal": (1008, 2048, 2047, 1062),  # Energy (kcal); Atwater specific; Atwater general; Energy (kJ)
+    "fat": (1004, 1085),               # Total lipid (fat); Total fat (NLEA)
+    "protein": (1003, 1053),           # Protein; Adjusted protein
+    "carbs": (1005, 1050, 2039),       # Carbohydrate, by difference; by summation; Carbohydrates
+    "fiber": (1079, 2033),             # Fiber, total dietary; Total dietary fiber (AOAC 2011.25)
+}
+NUTRIENTS = tuple(NUTRIENT_IDS)
+REQUIRED = ("kcal", "fat", "protein", "carbs")
+
+_GRAMS_PER_UNIT = {"g": 1.0, "mg": 1e-3, "µg": 1e-6, "ug": 1e-6, "mcg": 1e-6}
+_KCAL_PER_UNIT = {"kcal": 1.0, "kj": 1 / 4.184}
+
+
+def _standard_amount(amount, unit_name, kind):
+    """Convert to grams (kind "mass") or kcal (kind "energy"); None if the unit doesn't fit."""
+    table = _KCAL_PER_UNIT if kind == "energy" else _GRAMS_PER_UNIT
+    factor = table.get(str(unit_name or "").strip().lower())
+    return None if factor is None else float(amount) * factor
+
+
+def extract_nutrients(food_nutrients):
+    """Pick kcal, fat, protein, carbs and fiber (per 100 g or ml) from a USDA foodNutrients list."""
+    by_id = {}
+    for entry in food_nutrients or ():
+        nutrient = entry.get("nutrient") or {}
+        nid, amount = nutrient.get("id"), entry.get("amount")
+        if nid is not None and amount is not None and nid not in by_id:
+            by_id[nid] = (amount, nutrient.get("unitName"))
+
+    values = {}
+    for name, ids in NUTRIENT_IDS.items():
+        kind = "energy" if name == "kcal" else "mass"
+        values[name] = None
+        for nid in ids:
+            if nid in by_id:
+                converted = _standard_amount(*by_id[nid], kind)
+                if converted is not None:
+                    values[name] = converted
+                    break
+    return values
+
+
+def atwater_kcal(values):
+    """Energy estimated from the macros with the general 9-4-4 factors (missing values count as 0)."""
+    return 9 * (values["fat"] or 0) + 4 * ((values["protein"] or 0) + (values["carbs"] or 0))
+
+
+def check_values(values, basis="g"):
+    """
+    Check a food's values, filling in gaps only where the answer is certain enough.
+
+    Returns (problem, repairs): problem is None when the food is usable, and repairs
+    lists what was filled in. Changes `values` in place.
+      - Small negative amounts (down to -1 g) come from USDA computing carbs "by
+        difference" and are set to 0.
+      - A missing fat, protein or carbs value is set to 0 only when the reported energy
+        is already accounted for by the other macros (e.g. an oil listing only its fat).
+      - Missing energy, or energy above what pure fat could have (label rounding on a
+        tiny serving), is replaced by the 9-4-4 estimate.
+    """
+    repairs = []
+    for name in NUTRIENTS:
+        if values[name] is not None and -1.0 <= values[name] < 0:
+            values[name] = 0.0
+            repairs.append("small negative value set to 0")
+    if any(value is not None and value < 0 for value in values.values()):
+        return "negative value", repairs
+
+    missing = [name for name in ("fat", "protein", "carbs") if values[name] is None]
+    if missing:
+        if values["kcal"] is None:
+            return "missing kcal and " + " and ".join(missing), repairs
+        if abs(values["kcal"] - atwater_kcal(values)) > max(10.0, 0.1 * values["kcal"]):
+            return "missing " + " and ".join(missing), repairs
+        for name in missing:
+            values[name] = 0.0
+        repairs.append("missing macro set to 0 (energy accounted for)")
+
+    # 100 g of food can't hold more than 100 g of nutrients (allowing for rounding);
+    # 100 ml of a liquid such as syrup can weigh much more than 100 g.
+    if values["fat"] + values["protein"] + values["carbs"] > (105 if basis == "g" else 160):
+        return "fat + protein + carbs too high", repairs
+    if values["kcal"] is None:
+        values["kcal"] = atwater_kcal(values)
+        repairs.append("missing energy estimated from macros")
+    elif values["kcal"] > (950 if basis == "g" else 1000):
+        values["kcal"] = atwater_kcal(values)
+        repairs.append("impossible energy replaced by estimate")
+    return None, repairs
+
+
+def clean_fiber(values):
+    """Fiber is part of total carbs; if it's larger, one value is wrong, so drop fiber. True if dropped."""
+    if values["fiber"] is not None and values["fiber"] > values["carbs"] + 0.5:
+        values["fiber"] = None
+        return True
+    return False
+
+
+def energy_mismatch(values):
+    """True when reported energy is far from the 4-4-9 estimate, beyond what label rounding explains."""
+    estimate = 9 * values["fat"] + 4 * (values["protein"] + values["carbs"])
+    return abs(values["kcal"] - estimate) > max(40.0, 0.25 * max(values["kcal"], estimate))
+
+
+def compact(value):
+    """Round to 2 decimals and drop a trailing .0, to keep the files small."""
+    if value is None:
+        return None
+    rounded = round(float(value), 2)
+    return int(rounded) if rounded.is_integer() else rounded
+
+
+# ----------------------------------------------------------------------------- barcodes
+
+def gtin_check_digit(body):
+    """GS1 check digit for the digits of a barcode without its last (check) digit."""
+    total = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body)))
+    return str((10 - total % 10) % 10)
+
+
+def is_valid_gtin(code):
+    return (len(code) >= 8 and code.isascii() and code.isdigit()
+            and gtin_check_digit(code[:-1]) == code[-1])
+
+
+def expand_upce(code):
+    """Expand an 8-digit UPC-E code to its 12-digit UPC-A form; None if it isn't valid UPC-E."""
+    if len(code) != 8 or not code.isascii() or not code.isdigit() or code[0] not in "01":
+        return None
+    system, d, check = code[0], code[1:7], code[7]
+    last = d[5]
+    if last in "012":
+        body = d[0:2] + last + "0000" + d[2:5]
+    elif last == "3":
+        body = d[0:3] + "00000" + d[3:5]
+    elif last == "4":
+        body = d[0:4] + "00000" + d[4]
+    else:
+        body = d[0:5] + "0000" + last
+    upca = system + body + check
+    return upca if is_valid_gtin(upca) else None
+
+
+def barcode_keys(raw):
+    """
+    The 14-digit GTIN keys a barcode should be looked up under ([] if it isn't valid).
+
+    UPC-A, EAN-13 and GTIN-14 codes (including ones whose leading zeros were dropped) are
+    left-padded with zeros. An 8-digit code may be EAN-8 or UPC-E, so it maps to every
+    reading whose check digit is valid. The web app must give identical results; see
+    test_vectors/barcodes.json.
+    """
+    digits = "".join(ch for ch in str(raw or "") if ch in "0123456789")
+    if len(digits) > 14:
+        excess = len(digits) - 14
+        if digits[:excess].strip("0"):
+            return []
+        digits = digits[excess:]
+    if len(digits) < 8:
+        return []
+    keys = []
+    padded = digits.zfill(14)
+    if is_valid_gtin(padded):
+        keys.append(padded)
+    if len(digits) == 8:
+        upca = expand_upce(digits)
+        if upca and upca.zfill(14) not in keys:
+            keys.append(upca.zfill(14))
+    return keys
+
+
+def shard_of(key):
+    return key[SHARD_START:SHARD_END]
+
+
+# ----------------------------------------------------------------------------- reading
+
+@contextlib.contextmanager
+def open_download(path):
+    """Open a download as text, reading the JSON file inside it if it's a .zip."""
+    path = Path(path)
+    if path.suffix.lower() != ".zip":
+        with open(path, encoding="utf-8") as fh:
+            yield fh
+        return
+    with zipfile.ZipFile(path) as archive:
+        members = [m for m in archive.namelist() if m.lower().endswith(".json")]
+        if len(members) != 1:
+            raise ValueError(f"{path} should contain exactly one .json file, found {members}")
+        with archive.open(members[0]) as raw:
+            yield io.TextIOWrapper(raw, encoding="utf-8")
+
+
+def iter_foods(path, key, chunk_size=1 << 20):
+    """Yield each food in a FoodData Central download ({"<key>": [food, ...]}) without loading it all."""
+    decoder = json.JSONDecoder()
+    with open_download(path) as fh:
+        buf = fh.read(chunk_size)
+        while True:   # find the opening bracket of the food list
+            marker = buf.find(f'"{key}"')
+            bracket = buf.find("[", marker) if marker >= 0 else -1
+            if bracket >= 0:
+                break
+            more = fh.read(chunk_size)
+            if not more or len(buf) > 1 << 16:
+                raise ValueError(f'{path} does not start with a "{key}" list')
+            buf += more
+        pos = bracket + 1
+        while True:
+            # skip whitespace and commas between foods, reading more when needed
+            while True:
+                while pos < len(buf) and buf[pos] in " \t\r\n,":
+                    pos += 1
+                if pos < len(buf):
+                    break
+                more = fh.read(chunk_size)
+                if not more:
+                    raise ValueError(f"{path} ended before its food list was closed")
+                buf, pos = more, 0
+            if buf[pos] == "]":
+                return
+            while True:
+                try:
+                    food, end = decoder.raw_decode(buf, pos)
+                    break
+                except json.JSONDecodeError:
+                    more = fh.read(chunk_size)
+                    if not more:
+                        raise
+                    buf, pos = buf[pos:] + more, 0
+            yield food
+            pos = end
+            if pos > chunk_size:
+                buf, pos = buf[pos:], 0
+
+
+def release_of(path):
+    """Release date in a download's file name, e.g. "2026-10-29" or "2018-04"."""
+    match = re.search(r"_(\d{4}-\d{2}(?:-\d{2})?)\.(?:zip|json)$", Path(path).name, re.IGNORECASE)
+    return match.group(1) if match else "unknown"
+
+
+def find_download(name):
+    """Newest download for a dataset; for the same release, an unzipped .json is faster to read."""
+    folder, _, pattern = DATASETS[name]
+    candidates = [p for p in (FOOD_DATA_DIR / folder).glob(pattern)
+                  if p.suffix.lower() in (".zip", ".json")]
+    if not candidates:
+        raise SystemExit(f"No {name} download found in Food_Data/{folder}/ (see README.md).")
+    return max(candidates, key=lambda p: (release_of(p), p.suffix.lower() == ".json"))
+
+
+def iso_date(text):
+    text = str(text or "")
+    match = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", text)
+    if match:
+        return f"{match[3]}-{int(match[1]):02d}-{int(match[2]):02d}"
+    match = re.match(r"\d{4}-\d{2}-\d{2}", text)
+    return match.group(0) if match else ""
+
+
+# ----------------------------------------------------------------------------- building
+
+def basis_of(serving_unit):
+    """USDA gives nutrients per 100 ml when the serving size is in ml, otherwise per 100 g."""
+    return "ml" if str(serving_unit or "").strip().lower() in ("ml", "mlt") else "g"
+
+
+def _clean_text(text):
+    return " ".join(str(text).split()) if text else None
+
+
+def branded_record(food, stats, examples):
+    """Turn one branded product into (keys, rank, record), or None if it can't be used."""
+    keys = barcode_keys(food.get("gtinUpc"))
+    if not keys:
+        stats["skipped: no valid barcode"] += 1
+        return None
+    name = _clean_text(food.get("description"))
+    if not name:
+        stats["skipped: no name"] += 1
+        return None
+    unit = str(food.get("servingSizeUnit") or "").strip().lower()
+    basis = basis_of(unit)
+    values = extract_nutrients(food.get("foodNutrients"))
+    problem, repairs = check_values(values, basis)
+    if problem:
+        stats[f"skipped: {problem}"] += 1
+        if len(examples[problem]) < 3:
+            examples[problem].append(f"{name} (fdcId {food.get('fdcId')})")
+        return None
+
+    stats[f"kept, per 100 {basis}"] += 1
+    for repair in dict.fromkeys(repairs):
+        stats[f"kept, {repair}"] += 1
+        if len(examples[repair]) < 3:
+            examples[repair].append(f"{name} (fdcId {food.get('fdcId')})")
+    if not unit:
+        stats["kept, no serving unit (assumed per 100 g)"] += 1
+    if clean_fiber(values):
+        stats["kept, fiber dropped (larger than carbs)"] += 1
+    if energy_mismatch(values):
+        stats["kept, energy far from 4-4-9 estimate"] += 1
+        if len(examples["energy mismatch"]) < 3:
+            examples["energy mismatch"].append(
+                f"{name}: {compact(values['kcal'])} kcal vs fat {compact(values['fat'])}, "
+                f"protein {compact(values['protein'])}, carbs {compact(values['carbs'])}")
+
+    record = [
+        name,
+        _clean_text(food.get("brandName")) or _clean_text(food.get("brandOwner")),
+        basis,
+        *(compact(values[n]) for n in NUTRIENTS),
+        compact(food.get("servingSize")),
+        {"mlt": "ml", "grm": "g"}.get(unit, unit) or None,
+        _clean_text(food.get("householdServingFullText")),
+        food.get("fdcId"),
+    ]
+    rank = (
+        not food.get("discontinuedDate"),
+        iso_date(food.get("modifiedDate")),
+        iso_date(food.get("availableDate")),
+        iso_date(food.get("publicationDate")),
+        int(food.get("fdcId") or 0),
+    )
+    return keys, rank, record
+
+
+def build_branded(path, stats, examples):
+    """Map every usable barcode to its product, keeping the newest record when one repeats."""
+    best = {}
+    for food in iter_foods(path, DATASETS["branded"][1]):
+        stats["read"] += 1
+        result = branded_record(food, stats, examples)
+        if result is None:
+            continue
+        keys, rank, record = result
+        for key in keys:
+            current = best.get(key)
+            if current is not None:
+                stats["barcode seen more than once (newest kept)"] += 1
+            if current is None or rank > current[0]:
+                best[key] = (rank, record)
+    return {key: record for key, (_, record) in best.items()}
+
+
+def portions_of(food):
+    """Household measures such as ["1 cup", 240], from a USDA foodPortions list."""
+    portions, seen = [], set()
+    for portion in food.get("foodPortions") or ():
+        grams = portion.get("gramWeight")
+        unit = _clean_text((portion.get("measureUnit") or {}).get("name"))
+        if not grams or grams <= 0 or (unit or "").upper() == "RACC":   # RACC: a regulatory amount
+            continue
+        label = _clean_text(portion.get("portionDescription")) or ""
+        if not label or label.lower().startswith("quantity not specified"):
+            parts = []
+            amount = portion.get("amount") or portion.get("value")
+            if isinstance(amount, (int, float)) and amount > 0:
+                parts.append(f"{amount:g}")
+            if unit and unit.lower() != "undetermined":
+                parts.append(unit)
+            modifier = _clean_text(portion.get("modifier"))
+            if modifier and not modifier.isdigit():   # FNDDS modifiers are numeric codes
+                parts.append(modifier)
+            label = " ".join(parts)
+        if not label or label.lower().startswith("quantity not specified") or label in seen:
+            continue
+        seen.add(label)
+        portions.append([label, compact(grams)])
+        if len(portions) >= MAX_PORTIONS:
+            break
+    return portions
+
+
+def build_generic(paths, stats, examples):
+    """Foods without barcodes from SR Legacy, Foundation and FNDDS, values per 100 g."""
+    foods = []
+    for dataset, path in paths.items():
+        source = GENERIC_SOURCES[dataset]
+        counts = stats[source]
+        for food in iter_foods(path, DATASETS[dataset][1]):
+            counts["read"] += 1
+            name = _clean_text(food.get("description"))
+            values = extract_nutrients(food.get("foodNutrients"))
+            problem, repairs = check_values(values) if name else ("no name", [])
+            if problem:
+                counts[f"skipped: {problem}"] += 1
+                if len(examples[f"{source}: {problem}"]) < 3:
+                    examples[f"{source}: {problem}"].append(f"{name} (fdcId {food.get('fdcId')})")
+                continue
+            counts["kept"] += 1
+            for repair in dict.fromkeys(repairs):
+                counts[f"kept, {repair}"] += 1
+            if clean_fiber(values):
+                counts["kept, fiber dropped (larger than carbs)"] += 1
+            if energy_mismatch(values):
+                counts["kept, energy far from 4-4-9 estimate"] += 1
+            foods.append([food.get("fdcId"), name, source,
+                          *(compact(values[n]) for n in NUTRIENTS), portions_of(food)])
+    foods.sort(key=lambda f: (f[1].lower(), f[2], f[0]))
+    return foods
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                    encoding="utf-8")
+
+
+def write_output(out, generic, barcodes, releases):
+    shards = collections.defaultdict(dict)
+    for key in sorted(barcodes):
+        shards[shard_of(key)][key] = barcodes[key]
+
+    barcode_dir = out / "barcodes"
+    if barcode_dir.is_dir():   # remove files from an earlier build (only our own NNN.json files)
+        for old in barcode_dir.glob("[0-9][0-9][0-9].json"):
+            old.unlink()
+    for shard, items in shards.items():
+        write_json(barcode_dir / f"{shard}.json", {"items": items})
+    write_json(out / "generic.json", {"foods": generic})
+
+    meta = {
+        "formatVersion": FORMAT_VERSION,
+        "built": dt.date.today().isoformat(),
+        "sources": releases,
+        "per": "Values are per 100 g, or per 100 ml for branded products whose basis is ml.",
+        "generic": {"file": "generic.json", "fields": GENERIC_FIELDS,
+                    "portionFields": PORTION_FIELDS, "count": len(generic)},
+        "barcodes": {"dir": "barcodes", "keyLength": 14, "shardStart": SHARD_START,
+                     "shardEnd": SHARD_END, "fields": BRANDED_FIELDS, "count": len(barcodes),
+                     "products": len({record[-1] for record in barcodes.values()}),
+                     "files": len(shards)},
+    }
+    write_json(out / "meta.json", meta)
+    return meta
+
+
+def _print_counts(title, counts):
+    print(title)
+    for label, count in sorted(counts.items(), key=lambda item: (not item[0].startswith("read"), item[0])):
+        print(f"  {label:<48} {count:>10,}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Build the web app's food data from USDA downloads.")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output folder")
+    args = parser.parse_args(argv)
+
+    paths = {name: find_download(name) for name in DATASETS}
+    releases = {name: release_of(path) for name, path in paths.items()}
+    for name, path in paths.items():
+        print(f"{name:<11} {path.name}")
+
+    examples = collections.defaultdict(list)
+    generic_stats = collections.defaultdict(collections.Counter)
+    generic = build_generic({n: p for n, p in paths.items() if n in GENERIC_SOURCES},
+                            generic_stats, examples)
+    branded_stats = collections.Counter()
+    barcodes = build_branded(paths["branded"], branded_stats, examples)
+
+    meta = write_output(args.out, generic, barcodes, releases)
+
+    print()
+    for source, counts in generic_stats.items():
+        _print_counts(f"Generic foods: {source}", counts)
+    _print_counts("Branded foods", branded_stats)
+    print("\nExamples")
+    for label, items in sorted(examples.items()):
+        print(f"  {label}:")
+        for item in items:
+            print(f"    {item}")
+    print(f"\nWrote {meta['generic']['count']:,} generic foods and {meta['barcodes']['count']:,} "
+          f"barcodes ({meta['barcodes']['products']:,} products, {meta['barcodes']['files']} files) "
+          f"to {args.out}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

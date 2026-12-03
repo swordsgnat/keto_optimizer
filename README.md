@@ -3,7 +3,7 @@
 Tools for planning ketogenic meals:
 
 - **A meal optimizer** that works out how many grams of each ingredient a meal needs to reach a target ketogenic ratio (grams of fat to grams of protein plus carbohydrates), while also meeting any limits you set on calories, protein, carbohydrates and volume.
-- **A food-data pipeline** that turns USDA FoodData Central downloads into small SQLite databases of protein, carbohydrates, fat and calories per gram of food.
+- **A food-data pipeline** that turns USDA FoodData Central downloads into compact files for the web app: about 415,000 branded products you can look up by barcode, and about 13,600 everyday foods without barcodes.
 
 The goal is to grow these into a free app that runs in any web browser, on phones and computers: scan the barcodes on food packages to build a meal, then let the optimizer adjust the amounts as little as possible to reach your target ratio.
 
@@ -17,11 +17,15 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 
 | Path | Purpose |
 |---|---|
+| `Food_Data/food_data.py` | Builds the web app's food data from the USDA downloads. |
+| `Food_Data/lookup_barcode.py` | Looks up barcodes in the built data the way the app will, to check products against their packages. |
+| `Food_Data/test_food_data.py` | Tests for the two scripts above. |
+| `test_vectors/barcodes.json` | Barcode cases that the data pipeline and the web app must both handle identically. |
 | `Optimizers/keto_calculator_2p1.py` | The current optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
-| `Food_Data/FoodDataManipulator.py` | Converts a FoodData Central JSON download into a SQLite database. |
-| `Food_Data/FoodDataManipulatorCharlieFoundation.py` | Does the same for a CSV food table from the Charlie Foundation. |
+| `Food_Data/FoodDataManipulator.py` | Older export of a FoodData Central download to a SQLite database. |
+| `Food_Data/FoodDataManipulatorCharlieFoundation.py` | Older export of a Charlie Foundation food table (CSV) to SQLite. |
 
 ## Requirements
 
@@ -30,32 +34,52 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 
 The food-data scripts use only Python's standard library.
 
-## Building the food databases
+## Building the app's food data
 
-The raw data isn't stored here because it's several gigabytes. Download the JSON version of each dataset from [FoodData Central](https://fdc.nal.usda.gov/) and put it in the matching folder:
+The USDA data isn't stored here because it's several gigabytes. From [FoodData Central](https://fdc.nal.usda.gov/), download the **JSON** version of each dataset (a `.zip`; there's no need to unzip it) into its folder:
 
-| Dataset | Folder | `database_name` |
+| Dataset | Folder | Release used so far |
 |---|---|---|
-| Foundation Foods | `Food_Data/Foundation_Foods/` | `FoundationFoods` |
-| SR Legacy | `Food_Data/SR_Legacy/` | `SRLegacyFoods` |
-| FNDDS (survey foods) | `Food_Data/FNDDS/` | `SurveyFoods` |
-| Branded Foods | `Food_Data/Branded/` | `BrandedFoods` |
+| Branded Foods | `Food_Data/Branded/` | October 2026 |
+| Foundation Foods | `Food_Data/Foundation_Foods/` | October 2026 |
+| SR Legacy | `Food_Data/SR_Legacy/` | April 2018 (its final release) |
+| FNDDS (survey foods) | `Food_Data/FNDDS/` | October 2024 |
 
-Then, at the bottom of `Food_Data/FoodDataManipulator.py`, set `filepath` to the downloaded file, `database_name` to the value in the table above (it must match the top-level key in the JSON file, and also becomes the table name), and `sql_file_name` to the name of the database to create. Run:
+Then run:
 
 ```
-python Food_Data/FoodDataManipulator.py
+python Food_Data/food_data.py
 ```
 
-The database is written to `Food_Data/SQL/`, with one row per food: its description and publication date, grams of protein, carbohydrates and fat per gram of food, and kilocalories per gram.
+It takes about half a minute, uses the newest download in each folder, writes about 55 MB to `app/public/data/`, and prints a report of what it kept, repaired and skipped:
 
-The Branded Foods download is over 3 GB, and the script reads it into memory all at once, so it needs a lot of RAM.
+- `meta.json`: the dataset releases, field lists and counts.
+- `generic.json`: foods without barcodes (SR Legacy, Foundation Foods and FNDDS), with household portions such as "1 cup".
+- `barcodes/000.json` to `barcodes/999.json`: branded products keyed by their 14-digit barcode, split by three of its digits so the app downloads only one small file per scan.
 
-The Charlie Foundation script expects `Food_Data/Charlie Foundation/table_cf.csv`, with one header row and then columns for food name, protein, fat, carbohydrates, fiber and calories, all per 100 g. That table isn't included in this repository.
+Values are per 100 g, except branded products measured in millilitres, which USDA gives per 100 ml; each product records which. Products with invalid barcodes, missing values that can't be worked out, or impossible values (such as more than 100 g of nutrients in 100 g of food) are left out. A missing macro is filled in as 0 only when the calories already account for everything else, such as an oil that lists only its fat.
+
+To check a product against its package:
+
+```
+python Food_Data/lookup_barcode.py 036000291452
+```
+
+To run the tests:
+
+```
+python -m unittest discover -s Food_Data
+```
+
+### Older SQLite export
+
+`Food_Data/FoodDataManipulator.py` saves one dataset to a SQLite database in `Food_Data/SQL/`. At the bottom of the script, set `filepath` to an unzipped JSON download, `database_name` to the file's top-level key (`BrandedFoods`, `FoundationFoods`, `SRLegacyFoods` or `SurveyFoods`; it also becomes the table name) and `sql_file_name`, then run `python Food_Data/FoodDataManipulator.py`. It reads the whole file into memory, so Branded Foods needs a lot of RAM. The Charlie Foundation script expects `Food_Data/Charlie Foundation/table_cf.csv`, with one header row and then columns for food name, protein, fat, carbohydrates, fiber and calories, all per 100 g; that table isn't included in this repository.
 
 ## Known limitations
 
-- Some Branded Foods products (about 12% in a sample) are measured in millilitres, and FoodData Central gives their nutrients per 100 ml rather than per 100 g. The pipeline currently treats every value as per 100 g, so for these products (mostly drinks, creams, oils and dressings) the stored values are really per millilitre.
+- About 5% of branded products are left out because of invalid barcodes or missing or impossible values; the build report lists the reasons.
+- Branded data comes from manufacturers' labels, so per-serving values can differ slightly from the package where the label rounds.
+- The older SQLite export treats every value as per 100 g, so for products measured in millilitres (about 13% of branded foods) its values are really per millilitre.
 
 ## Plans
 
