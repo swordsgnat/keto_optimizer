@@ -179,8 +179,14 @@ class BuildTests(unittest.TestCase):
         record = dict(zip(fd.BRANDED_FIELDS, barcodes["00036000291452"]))
         self.assertEqual(record, {"name": "TEST FOOD", "brand": "OWNER", "basis": "ml", "kcal": 150,
                                   "fat": 10, "protein": 5, "carbs": 3, "fiber": 1, "serving": 30,
-                                  "servingUnit": "ml", "household": "2 Tbsp", "fdcId": 7})
+                                  "servingUnit": "ml", "household": "2 Tbsp", "fdcId": 7,
+                                  "updatedYear": 2024})
         self.assertEqual(stats["kept, per 100 ml"], 1)
+
+    def test_updated_year_falls_back_to_other_dates(self):
+        self.assertEqual(fd.updated_year({"modifiedDate": "4/27/2018", "publicationDate": "3/19/2021"}), 2018)
+        self.assertEqual(fd.updated_year({"availableDate": "", "publicationDate": "2021-03-19"}), 2021)
+        self.assertIsNone(fd.updated_year({}))
 
     def test_newest_record_wins_and_discontinued_loses(self):
         barcodes, stats = self.build([
@@ -219,29 +225,61 @@ class BuildTests(unittest.TestCase):
             out = Path(folder)
             (out / "barcodes").mkdir()
             (out / "barcodes" / "999.json").write_text("{}", encoding="utf-8")   # left from an older build
-            record = ["X", None, "g", 1, 0, 0, 0, 0, None, None, None, 5]
+            record = ["X", None, "g", 1, 0, 0, 0, 0, None, None, None, 5, 2024]
+            other = ["Y", None, "g", 1, 0, 0, 0, 0, None, None, None, 6, 2024]
             meta = fd.write_output(out, [[1, "Butter", "sr", 717, 81, 1, 0, 0, []]],
-                                   {"00036000291452": record}, {"branded": "2026-10-29"})
-            self.assertEqual(sorted(p.name for p in (out / "barcodes").iterdir()), ["145.json"])
+                                   {"00036000291452": record, "00000001234565": record,
+                                    "00012345000065": other}, {"branded": "2026-10-29"})
+            self.assertEqual(sorted(p.name for p in (out / "barcodes").iterdir()),
+                             ["006.json", "145.json", "456.json"])
             shard = json.loads((out / "barcodes" / "145.json").read_text(encoding="utf-8"))
             self.assertEqual(shard, {"items": {"00036000291452": record}})
-            self.assertEqual(meta["barcodes"]["count"], 1)
+            self.assertEqual((meta["barcodes"]["count"], meta["barcodes"]["products"]), (3, 2))
             self.assertEqual(json.loads((out / "meta.json").read_text(encoding="utf-8")), meta)
 
     def test_lookup_finds_products_like_the_app(self):
         import lookup_barcode
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
-            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9]
-            fd.write_output(out, [], {"00036000291452": cream}, {"branded": "2026-10-29"})
+            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024]
+            lemon = ["LEMON JUICE", None, "ml", 0, 0, 0, 0, None, 5, "ml", "1 tsp", 10, 2021]
+            fd.write_output(out, [], {"00036000291452": cream, "00036192122152": lemon},
+                            {"branded": "2026-10-29"})
             lookup = lookup_barcode.Lookup(out)
             keys, key, product = lookup.find("36000291452")   # leading zero dropped
             self.assertEqual((key, product["name"], product["basis"]), ("00036000291452", "HEAVY CREAM", "ml"))
             text = lookup_barcode.report(lookup, "036000291452")
             self.assertIn('Per serving (15 ml, "1 Tbsp"): 51 kcal · fat 5.4 g', text)
             self.assertIn("ratio, fat : (protein + net carbs): 7.20 : 1", text)   # 36 / (2 + 3 - 0)
-            self.assertIn("Not in the USDA data", lookup_barcode.report(lookup, "4006381333931"))
+            self.assertIn("USDA record, last updated 2024:", text)
+            self.assertNotIn("rounds", text)
+            self.assertIn("the zero fat, protein and carbs could each really be up to 10 g per 100 ml",
+                          lookup_barcode.report(lookup, "036192122152"))
+            self.assertIn("Not in the USDA data. The app will try Open Food Facts next "
+                          "(https://world.openfoodfacts.org/product/4006381333931)",
+                          lookup_barcode.report(lookup, "4006381333931"))
             self.assertIn("Not a valid barcode", lookup_barcode.report(lookup, "036000291453"))
+            # only the 10 large printed digits typed: the small first and last digits are recovered
+            guess = lookup_barcode.report(lookup, "3600029145")
+            self.assertIn("3600029145 looks like 036000291452 with the small first and last digits added", guess)
+            self.assertIn("HEAVY CREAM", guess)
+            self.assertIn("looks like 036000291452 with the small last digit added",
+                          lookup_barcode.report(lookup, "03600029145"))
+            missing = lookup_barcode.report(lookup, "3945704090")
+            self.assertIn("most likely 039457040901", missing)
+            self.assertIn("https://world.openfoodfacts.org/product/0039457040901", missing)
+
+    def test_open_food_facts_code(self):
+        import lookup_barcode
+        self.assertEqual(lookup_barcode.off_code("00036000291452"), "0036000291452")   # UPC-A
+        self.assertEqual(lookup_barcode.off_code("00000001234565"), "01234565")        # EAN-8
+        self.assertEqual(lookup_barcode.off_code("10036000291459"), "10036000291459")  # case GTIN-14
+
+    def test_net_carbs_never_negative_or_minus_zero(self):
+        import lookup_barcode
+        self.assertEqual(lookup_barcode.net_carbs(1.02, 1.0200000001), 0)
+        self.assertEqual(lookup_barcode.amount(-0.0001), "0 g")
+        self.assertEqual(lookup_barcode.amount(-0.2, "kcal"), "0 kcal")
 
 
 if __name__ == "__main__":

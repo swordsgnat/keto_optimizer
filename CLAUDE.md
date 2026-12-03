@@ -20,8 +20,15 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 ## Status
 
-- Phase 1 (food data) is built from the October 2026 USDA release; waiting on the user's check of about 20 kitchen products with `Food_Data/lookup_barcode.py`.
-- Next: phase 2, port the optimizer to TypeScript.
+- Phase 1 (food data) is built from the October 2026 USDA release; the user is checking about 20 kitchen products with `Food_Data/lookup_barcode.py`.
+- Phase 2 (port the optimizer to TypeScript) has started alongside the check.
+
+## Findings from the kitchen check (for the meal builder, phase 3)
+
+- People type only the 10 large digits of a UPC-A, or drop one small digit. Recover the full code like `lookup_barcode.typed_candidates` (most likely first: small first digit 0, check digit computed), and ask the user to confirm the product.
+- USDA label data can be years old: the grits record is from a 2018 label that no longer matches the package. Show the source and `updatedYear`, show values per serving as printed, and make "edit to match my package" quick (saved on the device).
+- Labels round anything under 0.5 g per serving to 0 g. With a tiny serving (lemon juice, 1 tsp) the zeros can hide up to 10 g per 100 ml; warn lightly when the amount used is far above the serving.
+- The Open Food Facts fallback is needed: a store-brand ketchup wasn't in USDA at all but was in Open Food Facts. Its codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`).
 
 ## Food data format (the contract with the app)
 
@@ -29,7 +36,7 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 
 - `meta.json`: `formatVersion`, `sources` (release of each dataset), and field lists and counts for `generic` and `barcodes`. The app reads it first.
 - `generic.json`: `{"foods": [[id, name, source, kcal, fat, protein, carbs, fiber, portions], ...]}`, values per 100 g, sorted by name. `source` is `sr`, `foundation` or `fndds`; `portions` is `[[label, grams], ...]`.
-- `barcodes/NNN.json`: `{"items": {gtin14: [name, brand, basis, kcal, fat, protein, carbs, fiber, serving, servingUnit, household, fdcId]}}`, where NNN is the key's digits [10:13]. `basis` is `g` or `ml` (values per 100 g or per 100 ml). `fiber` (and brand, serving fields) may be null. A missing file means no products in it.
+- `barcodes/NNN.json`: `{"items": {gtin14: [name, brand, basis, kcal, fat, protein, carbs, fiber, serving, servingUnit, household, fdcId, updatedYear]}}`, where NNN is the key's digits [10:13]. `basis` is `g` or `ml` (values per 100 g or per 100 ml). `updatedYear` is when the brand owner last updated the record (labels change; show it). `fiber` (and brand, serving, year fields) may be null. A missing file means no products in it.
 - Barcode normalization must match `food_data.barcode_keys` exactly; the shared cases are in `test_vectors/barcodes.json`. An 8-digit code can map to two keys (EAN-8 and UPC-E); try them in order.
 - Cleaning rules are in `food_data.check_values`: small negatives become 0; a missing macro becomes 0 only when the energy accounts for it; energy is estimated with 9-4-4 factors when missing or impossible; fiber larger than carbs is dropped. Incomplete Foundation Foods entries (oils, butter, some produce) are skipped because SR Legacy has complete versions.
 - The older SQLite export (`FoodDataManipulator.py`) ignores the ml basis; don't use its output for the app.
@@ -39,7 +46,7 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 
 - Build the food data: `python -I Food_Data/food_data.py` (about 30 s; reads the newest .zip or .json download in each Food_Data/ dataset folder)
 - Food-data tests: `python -I -m unittest discover -s Food_Data`
-- Look up barcodes: `python -I Food_Data/lookup_barcode.py <barcode> ...`
+- Look up barcodes: `python -I Food_Data/lookup_barcode.py <barcode> ...` (10 or 11 typed digits are completed; prints an Open Food Facts link when USDA has no match)
 
 ## Conventions
 

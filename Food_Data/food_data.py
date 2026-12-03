@@ -47,7 +47,7 @@ DATASETS = {
 GENERIC_SOURCES = {"sr_legacy": "sr", "foundation": "foundation", "fndds": "fndds"}
 
 BRANDED_FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber",
-                  "serving", "servingUnit", "household", "fdcId"]
+                  "serving", "servingUnit", "household", "fdcId", "updatedYear"]
 GENERIC_FIELDS = ["id", "name", "source", "kcal", "fat", "protein", "carbs", "fiber", "portions"]
 PORTION_FIELDS = ["label", "grams"]
 MAX_PORTIONS = 6
@@ -334,6 +334,15 @@ def _clean_text(text):
     return " ".join(str(text).split()) if text else None
 
 
+def updated_year(food):
+    """Year the brand owner last updated a product's data, so the app can show how old a label is."""
+    for field in ("modifiedDate", "availableDate", "publicationDate"):
+        date = iso_date(food.get(field))
+        if date:
+            return int(date[:4])
+    return None
+
+
 def branded_record(food, stats, examples):
     """Turn one branded product into (keys, rank, record), or None if it can't be used."""
     keys = barcode_keys(food.get("gtinUpc"))
@@ -379,6 +388,7 @@ def branded_record(food, stats, examples):
         {"mlt": "ml", "grm": "g"}.get(unit, unit) or None,
         _clean_text(food.get("householdServingFullText")),
         food.get("fdcId"),
+        updated_year(food),
     ]
     rank = (
         not food.get("discontinuedDate"),
@@ -494,7 +504,7 @@ def write_output(out, generic, barcodes, releases):
                     "portionFields": PORTION_FIELDS, "count": len(generic)},
         "barcodes": {"dir": "barcodes", "keyLength": 14, "shardStart": SHARD_START,
                      "shardEnd": SHARD_END, "fields": BRANDED_FIELDS, "count": len(barcodes),
-                     "products": len({record[-1] for record in barcodes.values()}),
+                     "products": len({record[BRANDED_FIELDS.index("fdcId")] for record in barcodes.values()}),
                      "files": len(shards)},
     }
     write_json(out / "meta.json", meta)

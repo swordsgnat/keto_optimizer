@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import food_data as fd  # noqa: E402
 
 FDC_PAGE = "https://fdc.nal.usda.gov/food-details/{}/nutrients"
+OFF_PAGE = "https://world.openfoodfacts.org/product/{}"
 
 
 def amount(value, unit="g"):
@@ -24,25 +25,68 @@ def amount(value, unit="g"):
     if value is None:
         return "not listed"
     if unit == "kcal":
-        return f"{value:.0f} kcal"
-    return f"{value:.1f}".rstrip("0").rstrip(".") + f" {unit}"
+        return f"{round(value) + 0:.0f} kcal"   # + 0 turns -0 into 0
+    return f"{round(value, 1) + 0:.1f}".rstrip("0").rstrip(".") + f" {unit}"
+
+
+def join_words(words):
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def net_carbs(carbs, fiber):
+    """Total carbs minus fiber, never below zero."""
+    return max(0.0, carbs - (fiber or 0))
 
 
 def describe(values, factor, unit_label):
     """One line of nutrition facts for `factor` x the per-100 values."""
     scaled = {k: None if values[k] is None else values[k] * factor for k in fd.NUTRIENTS}
-    net = scaled["carbs"] - (scaled["fiber"] or 0)
     return (f"{unit_label}: {amount(scaled['kcal'], 'kcal')} · fat {amount(scaled['fat'])} · "
             f"protein {amount(scaled['protein'])} · carbs {amount(scaled['carbs'])} "
-            f"(fiber {amount(scaled['fiber'])}, net {amount(net)})")
+            f"(fiber {amount(scaled['fiber'])}, net {amount(net_carbs(scaled['carbs'], scaled['fiber']))})")
 
 
 def ratio(values):
     """Ketogenic ratio fat : (protein + net carbs)."""
-    denominator = values["protein"] + values["carbs"] - (values["fiber"] or 0)
+    denominator = values["protein"] + net_carbs(values["carbs"], values["fiber"])
     if denominator <= 0:
         return "no protein or net carbs"
     return f"{values['fat'] / denominator:.2f} : 1"
+
+
+def typed_candidates(raw):
+    """
+    Full barcodes someone may have meant when typing only the large printed digits.
+
+    A UPC-A barcode prints its first and last digits small, outside the bars, so people
+    often type just the 10 large digits, or leave off the last one.
+    """
+    digits = only_digits(raw)
+    if len(digits) == 10:
+        return [first + digits + fd.gtin_check_digit(first + digits) for first in "0123456789"]
+    if len(digits) == 11:
+        return ([digits + fd.gtin_check_digit(digits)]
+                + [first + digits for first in "0123456789" if fd.is_valid_gtin(first + digits)])
+    return []
+
+
+def only_digits(raw):
+    return "".join(ch for ch in str(raw) if ch in "0123456789")
+
+
+def digits_added(raw, code):
+    """Which small digits typed_candidates added to `raw` to make `code`."""
+    digits = only_digits(raw)
+    if len(digits) == 10:
+        return "the small first and last digits"
+    return "the small last digit" if code.startswith(digits) else "the small first digit"
+
+
+def off_code(key):
+    """How Open Food Facts writes a 14-digit key: 13 digits, or 8 for an EAN-8."""
+    if key[0] != "0":
+        return key
+    return key[6:] if key.startswith("000000") else key[1:]
 
 
 class Lookup:
@@ -68,21 +112,44 @@ class Lookup:
 
 def report(lookup, barcode):
     keys, key, product = lookup.find(barcode)
-    if not keys:
-        return f"{barcode}\n  Not a valid barcode. Check the digits (the last one is a check digit)."
-    if product is None:
-        return (f"{barcode}\n  Not in the USDA data. The app will try Open Food Facts next, "
-                f"or you can enter the label values yourself.")
+    if product is not None:
+        return f"{barcode}  (looked up as {key})\n" + describe_product(key, product)
+    candidates = typed_candidates(barcode)
+    guesses = [(code, *lookup.find(code)[1:]) for code in candidates]
+    guesses = [(code, key, product) for code, key, product in guesses if product]
+    if guesses:
+        return "\n\n".join(
+            f"{barcode} looks like {code} with {digits_added(barcode, code)} added:\n"
+            + describe_product(key, product) for code, key, product in guesses)
+    next_step = ("The app will try Open Food Facts next ({}), "
+                 "or you can enter the values from the label.")
+    if keys:
+        return f"{barcode}\n  Not in the USDA data. " + next_step.format(OFF_PAGE.format(off_code(keys[0])))
+    if candidates:
+        best = candidates[0]
+        return (f"{barcode}\n  Not in the USDA data. With {len(only_digits(barcode))} digits it's probably "
+                f"missing {digits_added(barcode, best)}, so the full barcode is most likely {best}.\n  "
+                + next_step.format(OFF_PAGE.format(off_code(fd.barcode_keys(best)[0]))))
+    return (f"{barcode}\n  Not a valid barcode. Check the digits, including the small "
+            f"ones printed at the start and end.")
+
+
+def describe_product(key, product):
     basis = product["basis"]
-    lines = [f"{barcode}  (looked up as {key})",
-             f"  {product['name']}" + (f" — {product['brand']}" if product["brand"] else "")]
+    lines = [f"  {product['name']}" + (f" — {product['brand']}" if product["brand"] else "")]
     serving, unit = product["serving"], product["servingUnit"]
     if serving and unit == basis:
         household = f', "{product["household"]}"' if product["household"] else ""
         lines.append("  " + describe(product, serving / 100, f"Per serving ({serving:g} {unit}{household})"))
     lines.append("  " + describe(product, 1, f"Per 100 {basis}"))
+    zeros = [n for n in ("fat", "protein", "carbs") if product[n] == 0]
+    if zeros and serving and unit == basis and serving <= 50:
+        # US labels may show anything under 0.5 g per serving as 0 g
+        lines.append(f"  The label rounds under 0.5 g per serving down to 0, so the zero {join_words(zeros)} "
+                     f"could each really be up to {amount(50 / serving)} per 100 {basis}.")
     lines.append(f"  Keto ratio, fat : (protein + net carbs): {ratio(product)}")
-    lines.append(f"  USDA record: {FDC_PAGE.format(product['fdcId'])}")
+    updated = f", last updated {product['updatedYear']}" if product.get("updatedYear") else ""
+    lines.append(f"  USDA record{updated}: {FDC_PAGE.format(product['fdcId'])}")
     return "\n".join(lines)
 
 
