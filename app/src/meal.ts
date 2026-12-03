@@ -49,6 +49,8 @@ export interface Goals {
 export interface MealState {
   ingredients: Ingredient[];
   goals: Goals;
+  /** The saved meal this one was opened from (saving it again updates that one). */
+  name?: string;
 }
 
 /** The goal a new meal starts with; general keto, which the user can change in Goals. */
@@ -63,6 +65,7 @@ export type MealAction =
   | { type: "update"; id: string; changes: IngredientChanges }
   | { type: "apply"; amounts: readonly (readonly [id: string, amount: number])[] }
   | { type: "goals"; goals: Partial<Goals> }
+  | { type: "name"; name: string }
   | { type: "load"; meal: MealState };
 
 let made = 0;
@@ -101,6 +104,8 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
     }
     case "goals":
       return { ...meal, goals: { ...meal.goals, ...action.goals } };
+    case "name":
+      return { ...meal, name: action.name };
     case "load":
       return action.meal;
   }
@@ -216,9 +221,11 @@ function isIngredient(value: unknown): value is Ingredient {
     && typeof item.source === "object" && item.source !== null;
 }
 
-function isMealState(value: unknown): value is MealState {
+/** A meal as kept on the device (checked, since storage can hold anything). */
+export function isMealState(value: unknown): value is MealState {
   const meal = value as MealState;
   return typeof meal === "object" && meal !== null && Array.isArray(meal.ingredients)
     && meal.ingredients.every(isIngredient) && typeof meal.goals === "object" && meal.goals !== null
-    && isNumber(meal.goals.ratio) && meal.goals.ratio > 0 && typeof meal.goals.netCarbs === "boolean";
+    && isNumber(meal.goals.ratio) && meal.goals.ratio > 0 && typeof meal.goals.netCarbs === "boolean"
+    && (meal.name === undefined || typeof meal.name === "string");
 }

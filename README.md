@@ -30,7 +30,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/src/ketoBalance.ts`, `app/src/ketoBalance.test.ts` | The Balance feature in TypeScript, solved with HiGHS compiled to WebAssembly, and its tests, which include the shared test meals. |
 | `Optimizers/make_random_meals.py`, `app/scripts/checkParity.mjs` | Check the TypeScript Balance against the Python reference on thousands of random meals. |
 | `app/src/ui/` | The meal builder's screen, in React: ingredients, ratio gauge, Balance and its suggestions, goals, and adding ingredients. |
-| `app/src/meal.ts`, `sources.ts`, `explain.ts`, `labelEntry.ts`, `myProducts.ts`, `format.ts` | The meal builder's logic, kept apart from the screen: the meal and its changes, ingredients from each source, Balance's results in plain language, values typed from a label, and products corrected to match a package. |
+| `app/src/meal.ts`, `sources.ts`, `explain.ts`, `labelEntry.ts`, `myProducts.ts`, `savedMeals.ts`, `format.ts` | The meal builder's logic, kept apart from the screen: the meal and its changes, ingredients from each source, Balance's results in plain language, values typed from a label, products corrected to match a package, and saved meals. |
 | `app/src/barcodes.ts`, `foodData.ts`, `openFoodFacts.ts`, `nutrition.ts` | Barcode handling and food-data lookup, as in the Python scripts, and the Open Food Facts fallback. |
 | `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
 | `app/src/scanner.ts` | Camera scanning: the browser's own barcode reader where it has one, or zxing-cpp in WebAssembly, bundled with the app. |
@@ -78,7 +78,7 @@ cd ..
 
 ## Running the web app
 
-The meal builder works in a browser: add ingredients by scanning barcodes with the camera or typing their digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks. The meal is kept on the device between visits.
+The meal builder works in a browser: add ingredients by scanning barcodes with the camera or typing their digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks. The meal is kept on the device between visits, and meals can be saved by name and opened again.
 
 Build the food data first (see below), then, in `app/`:
 

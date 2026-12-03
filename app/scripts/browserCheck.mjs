@@ -228,6 +228,31 @@ try {
   await b.waitFor("document.querySelectorAll('.ingredient').length > 0", "the kept meal");
   await check("the meal is kept after a reload", "document.querySelectorAll('.ingredient').length === 6");
   await b.shot("14-reloaded");
+
+  await step("saved meals", async () => {
+    await b.evaluate(`$click(".header-actions button", "Meals")`);
+    await b.waitFor("document.querySelector('#meal-name')", "the meals panel");
+    await b.evaluate(`$type("#meal-name", "Test dinner")`);
+    await b.evaluate(`$click(".meals button[type=submit]")`);
+    await b.waitFor(`${text(".meals [role=status]")}.includes("Saved")`, "saved");
+    await b.evaluate(`$click(".meals button", "Done")`);
+    await b.evaluate(`$click("button", "Clear the meal")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 0", "the meal cleared");
+    await b.evaluate(`$click(".header-actions button", "Meals")`);
+    await b.waitFor(`$text(".saved-meal", "Test dinner")`, "the saved meal listed");
+    await b.shot("15-saved-meals", { full: false });
+    await b.evaluate(`$click(".saved-meal button", "Open")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 6", "the meal opened");
+  });
+  await check("opening can be undone", `${text(".undo")}.includes('Opened "Test dinner"')`);
+  await b.evaluate(`$click(".header-actions button", "Meals")`);
+  await b.waitFor("document.querySelector('#meal-name')", "the meals panel");
+  await check("an opened meal keeps its name for saving again", `document.querySelector("#meal-name").value === "Test dinner"`);
+  await b.evaluate(`$click(".saved-meal button", "Delete")`);
+  await b.waitFor("!document.querySelector('.saved-meal')", "the meal deleted");
+  await b.evaluate(`$click(".undo button", "Undo")`);
+  await b.waitFor(`$text(".saved-meal", "Test dinner")`, "the delete undone");
+  await check("deleting can be undone", `$all(".saved-meal").length === 1`);
 } catch (error) {
   results.push(`STOPPED: ${error.message}`);
   try { await b.shot("zz-failure", { full: false }); } catch { /* ignore */ }

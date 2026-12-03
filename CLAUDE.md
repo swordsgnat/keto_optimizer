@@ -30,7 +30,7 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 - Balance runs in a Web Worker (`balanceWorker.ts`), started in `ui/hooks.ts` with `new Worker(new URL(...), { type: "module" })` so that Vite bundles it; it loads highs.wasm through `highs/runtime?url`. A run's results are shown only while the meal is unchanged (compared as Balance's input JSON).
 - `summarize` uses ketoBalance's `Meal` for the totals, so "on target" on the screen means Balance would find the meal already balanced.
 - Food data is fetched from `data/` next to the page (`base: "./"` in vite.config.ts, for GitHub Pages); `npm run build` copies all of `public/data` (about 59 MB) into `dist/`.
-- The meal (`keto-balance/meal/v1`) and products the user corrected or entered for a barcode (`keto-balance/products/v1`, by 14-digit key, found before USDA's) are kept in localStorage. Ingredient ids don't use `crypto.randomUUID`, which needs https.
+- The meal (`keto-balance/meal/v1`), saved meals (`keto-balance/saved-meals/v1`; saving under an existing name replaces it) and products the user corrected or entered for a barcode (`keto-balance/products/v1`, by 14-digit key, found before USDA's) are kept in localStorage. Ingredient ids don't use `crypto.randomUUID`, which needs https.
 
 ## Balance in Python and TypeScript
 

@@ -26,6 +26,8 @@ describe("mealReducer", () => {
     expect(state.ingredients.map((item) => item.amount)).toEqual([10, 80]);
     state = mealReducer(state, { type: "goals", goals: { netCarbs: false } });
     expect(state.goals).toEqual({ ratio: 2, netCarbs: false });
+    state = mealReducer(state, { type: "name", name: "Lunch" });
+    expect(state.name).toBe("Lunch");
     state = mealReducer(state, { type: "remove", id: BUTTER.id });
     expect(state.ingredients.map((item) => item.name)).toEqual(["Chicken"]);
     expect(mealReducer(state, { type: "load", meal: EMPTY_MEAL })).toBe(EMPTY_MEAL);

@@ -93,6 +93,21 @@ a {
   margin: 0;
 }
 
+.header-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.saved-meal {
+  border-bottom: 1px solid var(--line);
+  padding: 0.6rem 0 0.2rem;
+}
+
+.saved-meal .actions {
+  margin: 0.4rem 0;
+  align-items: center;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);

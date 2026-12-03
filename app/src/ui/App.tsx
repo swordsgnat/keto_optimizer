@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 import type { Suggestion } from "../ketoBalance";
-import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction, type MealState } from "../meal";
+import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction } from "../meal";
+import { restoreSavedMeal } from "../savedMeals";
 import { AddIngredient } from "./AddIngredient";
 import { GoalsPanel } from "./GoalsPanel";
 import { useBalance, useFoodData } from "./hooks";
 import { IngredientRow } from "./IngredientRow";
+import { MealsPanel } from "./MealsPanel";
 import { RatioGauge } from "./RatioGauge";
 import { Suggestions } from "./Suggestions";
 
@@ -18,7 +20,9 @@ export function App() {
   const summary = useMemo(() => summarize(meal), [meal]);
   const [adding, setAdding] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
-  const [undo, setUndo] = useState<{ meal: MealState; message: string } | null>(null);
+  const [mealsOpen, setMealsOpen] = useState(false);
+  const [savedVersion, setSavedVersion] = useState(0);
+  const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(null);
 
   useEffect(() => saveMeal(localStorage, meal), [meal]);
 
@@ -26,25 +30,52 @@ export function App() {
     setUndo(null);
     dispatch(action);
   };
+  /** Change the meal with a way back to how it was. */
+  const undoable = (message: string, action: MealAction) => {
+    const before = meal;
+    setUndo({ message, run: () => dispatch({ type: "load", meal: before }) });
+    dispatch(action);
+  };
   const use = (suggestion: Suggestion) => {
-    if (run === null) return;
-    setUndo({ meal, message: "Amounts updated." });
-    dispatch({ type: "apply", amounts: suggestionAmounts(run.ids, suggestion) });
+    if (run !== null) undoable("Amounts updated.", { type: "apply", amounts: suggestionAmounts(run.ids, suggestion) });
   };
-  const clear = () => {
-    setUndo({ meal, message: "Meal cleared." });
-    dispatch({ type: "load", meal: { ...EMPTY_MEAL, goals: meal.goals } });
-  };
+  const clear = () => undoable("Meal cleared.", { type: "load", meal: { ...EMPTY_MEAL, goals: meal.goals } });
 
   return (
     <>
       <header className="app-header">
         <h1>{APP_NAME}</h1>
-        <button type="button" className="secondary" aria-expanded={goalsOpen} onClick={() => setGoalsOpen(!goalsOpen)}>
-          Goals
-        </button>
+        <div className="header-actions">
+          <button type="button" className="secondary" aria-expanded={mealsOpen} onClick={() => setMealsOpen(!mealsOpen)}>
+            Meals
+          </button>
+          <button type="button" className="secondary" aria-expanded={goalsOpen} onClick={() => setGoalsOpen(!goalsOpen)}>
+            Goals
+          </button>
+        </div>
       </header>
       <main>
+        {mealsOpen && (
+          <MealsPanel
+            meal={meal}
+            version={savedVersion}
+            onSaved={(saved) => change({ type: "name", name: saved.name })}
+            onOpen={(saved) => {
+              undoable(`Opened "${saved.name}".`, { type: "load", meal: saved.meal });
+              setMealsOpen(false);
+            }}
+            onDeleted={(saved) =>
+              setUndo({
+                message: `Deleted "${saved.name}".`,
+                run: () => {
+                  restoreSavedMeal(localStorage, saved);
+                  setSavedVersion((version) => version + 1);
+                },
+              })
+            }
+            onClose={() => setMealsOpen(false)}
+          />
+        )}
         <RatioGauge summary={summary} goals={meal.goals} onEditGoals={() => setGoalsOpen(true)} />
         {goalsOpen && (
           <GoalsPanel goals={meal.goals} onChange={(goals) => change({ type: "goals", goals })} onClose={() => setGoalsOpen(false)} />
@@ -60,7 +91,7 @@ export function App() {
           </div>
           {meal.ingredients.length === 0 ? (
             <p className="muted">
-              Add the foods in your meal: type a barcode, search for a food, or enter the values from a label. Then
+              Add the foods in your meal: scan or type a barcode, search for a food, or enter the values from a label. Then
               Balance suggests amounts that reach your goal.
             </p>
           ) : (
@@ -89,7 +120,7 @@ export function App() {
               type="button"
               className="link-button"
               onClick={() => {
-                dispatch({ type: "load", meal: undo.meal });
+                undo.run();
                 setUndo(null);
               }}
             >
