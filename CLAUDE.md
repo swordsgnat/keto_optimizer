@@ -10,8 +10,8 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 - Installable web app (PWA) in **TypeScript** (React + Vite proposed) that runs entirely in the browser: no server, no accounts, and meal data stays on the device.
 - Optimizer ported to TypeScript and solved with HiGHS (WebAssembly). The Python optimizer stays as the reference: a shared set of test meals must give the same results in both.
-- "Minimal adjustment" builds on `target_grams` in the 2.1 optimizer: the user's current amounts are the targets. Strategies: fewest changes, spread it out (smallest largest percentage change), favor what I like (points). Show 2–3 suggested results instead of asking for settings.
-- Explain infeasible meals in plain language (e.g., a meal's ratio can't exceed its highest-ratio ingredient). Optionally solve directly in kitchen-scale steps (1 g) so rounding doesn't break the ratio.
+- "Minimal adjustment" builds on `target_grams` in the 2.1 optimizer: the user's current amounts are the targets. Show 2–3 suggested results instead of asking for settings. As built in `Optimizers/keto_balance.py` (2026-12-03; the user hasn't reviewed this choice yet): change is measured as the sum of squared gram changes, because a linear or percentage measure removes the meal's protein. Strategies: fewest changes (smallest set of ingredients, up to 3), spread it out (all unlocked), favor what I like (like/dislike makes adding or cutting 4 times cheaper or dearer).
+- Explain infeasible meals in plain language (e.g., a meal's ratio can't exceed its highest-ratio ingredient). Round to kitchen-scale steps (1 g) with an integer program so rounding doesn't break the ratio (±0.05).
 - Food data: static files built by `Food_Data/food_data.py` (see "Food data format" below). Open Food Facts API as a fallback for unknown barcodes, and "enter from label" for anything missing.
 - General-keto defaults: net carbs (total minus fiber) with a total-carbs option, 1 g scale steps, light warnings. The ratio is the headline goal; calorie-percentage macros can be offered as an alternative.
 - UI layers: main screen (ingredients, ratio gauge, Balance button) → per-ingredient options → Goals panel → Advanced.
@@ -21,7 +21,16 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 ## Status
 
 - Phase 1 (food data) is built from the October 2026 USDA release; the user is checking about 20 kitchen products with `Food_Data/lookup_barcode.py`.
-- Phase 2 (port the optimizer to TypeScript) has started alongside the check.
+- Phase 2: the Python reference (`Optimizers/keto_balance.py`) and the shared test meals (`test_vectors/meals.json`) are done. The TypeScript port goes in `app/` and waits for Node.js, which isn't installed yet.
+
+## Porting Balance to TypeScript
+
+`keto_balance.py` is the spec; keep the port's structure the same so the two are easy to compare. Things that must match for identical results:
+- The `Model` class maps directly onto the `highs` npm package's model API (bounds, rows, linear costs, diagonal Hessian, integrality).
+- Integer programs use `mip_rel_gap` and `mip_abs_gap` of 0, and the tie-breaking costs in `round_to_steps` (`TIE_BREAK` per step, kept well above HiGHS's 1e-6 tolerance; smaller costs are ignored, so different HiGHS builds could break ties differently).
+- Fewest changes tries subsets in `itertools.combinations` order and keeps the first of costs within `SAME_COST`; `explain` names the first of equal ratios.
+- A missing or null option means its default (`_optional`); only `true` locks, and only `false` turns off net carbs.
+- Results are rounded with `_clean` (6 digits; infinity becomes null), and problem codes, details and fields are the same.
 
 ## Findings from the kitchen check (for the meal builder, phase 3)
 
@@ -37,7 +46,7 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 
 - `meta.json`: `formatVersion`, `sources` (release of each dataset), and field lists and counts for `generic` and `barcodes`. The app reads it first.
 - `generic.json`: `{"foods": [[id, name, source, kcal, fat, protein, carbs, fiber, portions], ...]}`, values per 100 g, sorted by name. `source` is `sr`, `foundation` or `fndds`; `portions` is `[[label, grams], ...]`.
-- `barcodes/NNN.json`: `{"items": {gtin14: [name, brand, basis, kcal, fat, protein, carbs, fiber, serving, servingUnit, household, fdcId, updatedYear]}}`, where NNN is the key's digits [10:13]. `basis` is `g` or `ml` (values per 100 g or per 100 ml). `updatedYear` is when the brand owner last updated the record (labels change; show it). `precise` is null, or `[srLegacyId, [names]]` when label zeros were replaced by USDA lab values (`food_data.LABEL_ZERO_FOODS`; the label showed 0 for those names). `fiber` (and brand, serving, year fields) may be null. A missing file means no products in it.
+- `barcodes/NNN.json`: `{"items": {gtin14: [name, brand, basis, kcal, fat, protein, carbs, fiber, serving, servingUnit, household, fdcId, updatedYear, precise]}}`, where NNN is the key's digits [10:13]. `basis` is `g` or `ml` (values per 100 g or per 100 ml). `updatedYear` is when the brand owner last updated the record (labels change; show it). `precise` is null, or `[srLegacyId, [names]]` when label zeros were replaced by USDA lab values (`food_data.LABEL_ZERO_FOODS`; the label showed 0 for those names). `fiber` (and brand, serving, year fields) may be null. A missing file means no products in it.
 - Barcode normalization must match `food_data.barcode_keys` exactly; the shared cases are in `test_vectors/barcodes.json`. An 8-digit code can map to two keys (EAN-8 and UPC-E); try them in order.
 - Cleaning rules are in `food_data.check_values`: small negatives become 0; a missing macro becomes 0 only when the energy accounts for it; energy is estimated with 9-4-4 factors when missing or impossible; fiber larger than carbs is dropped. Incomplete Foundation Foods entries (oils, butter, some produce) are skipped because SR Legacy has complete versions.
 - The older SQLite export (`FoodDataManipulator.py`) ignores the ml basis; don't use its output for the app.
@@ -48,6 +57,9 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Build the food data: `python -I Food_Data/food_data.py` (about 30 s; reads the newest .zip or .json download in each Food_Data/ dataset folder)
 - Food-data tests: `python -I -m unittest discover -s Food_Data`
 - Look up barcodes: `python -I Food_Data/lookup_barcode.py <barcode> ...` (10 or 11 typed digits are completed; prints an Open Food Facts link when USDA has no match)
+- Optimizer environment: `.venv` (git-ignored) has highspy (`.venv/Scripts/python -m pip install -r requirements.txt`). The 2.1 optimizer needs cvxopt, which has no Python 3.15 release.
+- Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers`
+- Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`
 
 ## Conventions
 

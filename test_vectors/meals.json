@@ -1,0 +1,1227 @@
+{
+ "about": "Test meals for the Balance feature, with the results of Optimizers/keto_balance.py (regenerate with Optimizers/make_meal_vectors.py). Rounded amounts must match exactly; exact amounts, ratios and totals to within 1e-4.",
+ "cases": [
+  {
+   "name": "breakfast to 2:1",
+   "about": "Eggs, bacon and butter below the target: the usual case.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100
+     },
+     {
+      "name": "Bacon",
+      "per100": {
+       "fat": 35.1,
+       "protein": 33.9,
+       "carbs": 1.7,
+       "fiber": 0,
+       "kcal": 468
+      },
+      "amount": 30
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       30.0,
+       35.0
+      ],
+      "exact": [
+       100.0,
+       30.0,
+       35.267407
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.991282,
+      "totals": {
+       "kcal": 534.35,
+       "fat": 48.425,
+       "protein": 23.0675,
+       "carbs": 1.251
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       96.0,
+       21.0,
+       30.0
+      ],
+      "exact": [
+       95.646409,
+       20.825191,
+       30.148996
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.988226,
+      "totals": {
+       "kcal": 450.66,
+       "fat": 40.8306,
+       "protein": 19.47,
+       "carbs": 1.0662
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dinner to 3:1",
+   "about": "Far below the target: fewest changes adds a lot of butter, spread shares the change.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       100.0,
+       140.0
+      ],
+      "exact": [
+       100.0,
+       100.0,
+       139.900472
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.001993,
+      "totals": {
+       "kcal": 1202.8,
+       "fat": 117.48,
+       "protein": 35.01,
+       "carbs": 4.124
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       37.0,
+       86.0,
+       65.0
+      ],
+      "exact": [
+       37.419395,
+       85.857605,
+       64.841122
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.026212,
+      "totals": {
+       "kcal": 556.34,
+       "fat": 54.3541,
+       "protein": 14.4477,
+       "carbs": 3.5134
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dinner to 3:1, chicken liked",
+   "about": "A liked food is cheaper to add and dearer to cut, so more chicken stays.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100,
+      "like": 1
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       100.0,
+       140.0
+      ],
+      "exact": [
+       100.0,
+       100.0,
+       139.900472
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.001993,
+      "totals": {
+       "kcal": 1202.8,
+       "fat": 117.48,
+       "protein": 35.01,
+       "carbs": 4.124
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       37.0,
+       86.0,
+       65.0
+      ],
+      "exact": [
+       37.419395,
+       85.857605,
+       64.841122
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.026212,
+      "totals": {
+       "kcal": 556.34,
+       "fat": 54.3541,
+       "protein": 14.4477,
+       "carbs": 3.5134
+      }
+     },
+     {
+      "strategy": "favorites",
+      "amounts": [
+       73.0,
+       76.0,
+       103.0
+      ],
+      "exact": [
+       73.378572,
+       75.935632,
+       103.316382
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.002696,
+      "totals": {
+       "kcal": 884.8,
+       "fat": 86.4203,
+       "protein": 25.6487,
+       "carbs": 3.1322
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dinner to 3:1, chicken locked",
+   "about": "A locked food never changes.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100,
+      "locked": true
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       100.0,
+       140.0
+      ],
+      "exact": [
+       100.0,
+       100.0,
+       139.900472
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.001993,
+      "totals": {
+       "kcal": 1202.8,
+       "fat": 117.48,
+       "protein": 35.01,
+       "carbs": 4.124
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       100.0,
+       69.0,
+       132.0
+      ],
+      "exact": [
+       100.0,
+       68.590162,
+       131.800525
+      ],
+      "changed": [
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 3.00199,
+      "totals": {
+       "kcal": 1134.9,
+       "fat": 110.8773,
+       "protein": 34.0678,
+       "carbs": 2.8668
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dinner to 3:1, exact amounts",
+   "about": "Without a scale step, amounts are exact and the ratio is met exactly.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    }
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       100.0,
+       139.900472
+      ],
+      "exact": [
+       100.0,
+       100.0,
+       139.900472
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": false,
+      "tolerance": null,
+      "ratio": 3.0,
+      "totals": {
+       "kcal": 1202.0864,
+       "fat": 117.3993,
+       "protein": 35.0092,
+       "carbs": 4.1239
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       37.419395,
+       85.857605,
+       64.841122
+      ],
+      "exact": [
+       37.419395,
+       85.857605,
+       64.841122
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": false,
+      "tolerance": null,
+      "ratio": 3.0,
+      "totals": {
+       "kcal": 555.8444,
+       "fat": 54.2397,
+       "protein": 14.5723,
+       "carbs": 3.5076
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "salmon to 2.5:1 with a kcal range",
+   "about": "Salmon locked, olive oil to add, calories kept in a range.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Salmon",
+      "per100": {
+       "fat": 13.4,
+       "protein": 20.4,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 208
+      },
+      "amount": 150,
+      "locked": true
+     },
+     {
+      "name": "Asparagus",
+      "per100": {
+       "fat": 0.12,
+       "protein": 2.2,
+       "carbs": 3.88,
+       "fiber": 2.1,
+       "kcal": 20
+      },
+      "amount": 100
+     },
+     {
+      "name": "Olive oil",
+      "per100": {
+       "fat": 100,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 884
+      },
+      "amount": 0
+     }
+    ],
+    "goals": {
+     "ratio": 2.5,
+     "limits": {
+      "kcal": [
+       500,
+       900
+      ]
+     }
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       150.0,
+       84.0,
+       64.0
+      ],
+      "exact": [
+       150.0,
+       83.654202,
+       64.623208
+      ],
+      "changed": [
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.480638,
+      "totals": {
+       "kcal": 894.56,
+       "fat": 84.2008,
+       "protein": 32.448,
+       "carbs": 1.4952
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "avocado salad, total carbs",
+   "about": "Carbs counted in total, fiber included.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Avocado",
+      "per100": {
+       "fat": 14.7,
+       "protein": 2,
+       "carbs": 8.53,
+       "fiber": 6.7,
+       "kcal": 160
+      },
+      "amount": 100
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 60
+     },
+     {
+      "name": "Cheddar",
+      "per100": {
+       "fat": 33.3,
+       "protein": 22.9,
+       "carbs": 3.37,
+       "fiber": 0,
+       "kcal": 403
+      },
+      "amount": 28
+     }
+    ],
+    "goals": {
+     "ratio": 1.5,
+     "netCarbs": false
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "unreachable",
+    "suggestions": [],
+    "problem": {
+     "code": "ratio-too-high",
+     "target": 1.5,
+     "highest": 1.396011,
+     "fattiest": "Avocado",
+     "fattiestRatio": 1.396011,
+     "limitsInTheWay": false
+    }
+   }
+  },
+  {
+   "name": "avocado salad, net carbs",
+   "about": "The same salad with net carbs (total minus fiber), the default.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Avocado",
+      "per100": {
+       "fat": 14.7,
+       "protein": 2,
+       "carbs": 8.53,
+       "fiber": 6.7,
+       "kcal": 160
+      },
+      "amount": 100
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 60
+     },
+     {
+      "name": "Cheddar",
+      "per100": {
+       "fat": 33.3,
+       "protein": 22.9,
+       "carbs": 3.37,
+       "fiber": 0,
+       "kcal": 403
+      },
+      "amount": 28
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       60.0,
+       60.0,
+       28.0
+      ],
+      "exact": [
+       59.59129,
+       60.0,
+       28.0
+      ],
+      "changed": [
+       0
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.502993,
+      "totals": {
+       "kcal": 222.64,
+       "fat": 18.378,
+       "protein": 9.328,
+       "carbs": 2.8996
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       79.0,
+       74.0,
+       42.0
+      ],
+      "exact": [
+       78.958765,
+       74.203708,
+       42.344689
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.50215,
+      "totals": {
+       "kcal": 312.68,
+       "fat": 25.8876,
+       "protein": 13.3144,
+       "carbs": 3.9193
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "the same food twice",
+   "about": "Two brands with the same values: cutting either costs the same, and fewest changes keeps the first.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 75
+     },
+     {
+      "name": "Eggs, another brand",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 75
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10,
+      "locked": true
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       1.0,
+       75.0,
+       10.0
+      ],
+      "exact": [
+       1.155683,
+       75.0,
+       10.0
+      ],
+      "changed": [
+       0
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.501596,
+      "totals": {
+       "kcal": 180.38,
+       "fat": 15.3376,
+       "protein": 9.661,
+       "carbs": 0.5532
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       38.0,
+       38.0,
+       10.0
+      ],
+      "exact": [
+       38.077841,
+       38.077841,
+       10.0
+      ],
+      "changed": [
+       0,
+       1
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.501596,
+      "totals": {
+       "kcal": 180.38,
+       "fat": 15.3376,
+       "protein": 9.661,
+       "carbs": 0.5532
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "butter over its limit",
+   "about": "Butter's current amount is above the most allowed, so it must change.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 30,
+      "max": 20
+     },
+     {
+      "name": "Cream",
+      "per100": {
+       "fat": 36.1,
+       "protein": 2.84,
+       "carbs": 2.84,
+       "fiber": 0,
+       "kcal": 340
+      },
+      "amount": 30
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       3.0,
+       30.0
+      ],
+      "exact": [
+       100.0,
+       2.754123,
+       30.0
+      ],
+      "changed": [
+       1
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.513025,
+      "totals": {
+       "kcal": 266.51,
+       "fat": 22.773,
+       "protein": 13.4775,
+       "carbs": 1.5738
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       103.0,
+       6.0,
+       22.0
+      ],
+      "exact": [
+       103.146884,
+       6.034649,
+       21.710485
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.5045,
+      "totals": {
+       "kcal": 265.11,
+       "fat": 22.6033,
+       "protein": 13.6538,
+       "carbs": 1.37
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "already balanced",
+   "about": "Within the tolerance already: nothing to suggest.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 13.1
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "balanced",
+    "suggestions": [],
+    "problem": null
+   }
+  },
+  {
+   "name": "no fat source",
+   "about": "No ingredient is fatty enough for 3:1.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "unreachable",
+    "suggestions": [],
+    "problem": {
+     "code": "ratio-too-high",
+     "target": 3.0,
+     "highest": 0.115161,
+     "fattiest": "Chicken",
+     "fattiestRatio": 0.115161,
+     "limitsInTheWay": false
+    }
+   }
+  },
+  {
+   "name": "too fatty",
+   "about": "Even the leanest ingredient is above 2:1.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 20
+     },
+     {
+      "name": "Cream",
+      "per100": {
+       "fat": 36.1,
+       "protein": 2.84,
+       "carbs": 2.84,
+       "fiber": 0,
+       "kcal": 340
+      },
+      "amount": 50
+     },
+     {
+      "name": "Olive oil",
+      "per100": {
+       "fat": 100,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 884
+      },
+      "amount": 5
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "unreachable",
+    "suggestions": [],
+    "problem": {
+     "code": "ratio-too-low",
+     "target": 2.0,
+     "lowest": 6.355634,
+     "leanest": "Cream",
+     "leanestRatio": 6.355634,
+     "limitsInTheWay": false
+    }
+   }
+  },
+  {
+   "name": "calorie cap too low",
+   "about": "3:1 with the chicken locked needs more calories than allowed.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100,
+      "locked": true
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 3,
+     "limits": {
+      "kcal": [
+       null,
+       500
+      ]
+     }
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "unreachable",
+    "suggestions": [],
+    "problem": {
+     "code": "limits-conflict",
+     "conflicts": [
+      {
+       "limit": "kcal",
+       "side": "max",
+       "value": 500.0,
+       "closest": 983.186934
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "negative amount",
+   "about": "Invalid input is reported, not solved.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": -5
+     }
+    ],
+    "goals": {
+     "ratio": 3
+    }
+   },
+   "expected": {
+    "status": "invalid",
+    "suggestions": [],
+    "problem": {
+     "code": "bad-value",
+     "detail": "Butter has a negative value or reversed limits"
+    }
+   }
+  }
+ ]
+}

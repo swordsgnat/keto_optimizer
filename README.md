@@ -21,7 +21,10 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `Food_Data/lookup_barcode.py` | Looks up barcodes in the built data the way the app will, to check products against their packages. |
 | `Food_Data/test_food_data.py` | Tests for the two scripts above. |
 | `test_vectors/barcodes.json` | Barcode cases that the data pipeline and the web app must both handle identically. |
-| `Optimizers/keto_calculator_2p1.py` | The current optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
+| `Optimizers/keto_balance.py` | The web app's Balance feature in Python, the reference for the app's TypeScript version: changes a meal's amounts as little as possible to reach a target ratio, solved with [HiGHS](https://highs.dev/). |
+| `Optimizers/make_meal_vectors.py`, `test_vectors/meals.json` | Test meals and the results the web app must reproduce. |
+| `Optimizers/test_keto_balance.py` | Tests for `keto_balance.py`. |
+| `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
 | `Food_Data/FoodDataManipulator.py` | Older export of a FoodData Central download to a SQLite database. |
@@ -30,9 +33,27 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 ## Requirements
 
 - Python 3
-- CVXOPT, for the optimizer: `pip install cvxopt`
+- highspy, for `keto_balance.py`: `pip install -r requirements.txt` (ideally in a virtual environment, `python -m venv .venv`)
+- CVXOPT, for the 2.1 optimizer: `pip install cvxopt` (it has no release for Python 3.15 yet; use Python 3.13 or earlier)
 
 The food-data scripts use only Python's standard library.
+
+## Balancing a meal
+
+`keto_balance.balance(meal)` takes a meal (ingredients with their values per 100 g, current amounts and optional limits, plus the target ratio) and suggests new amounts, measuring "as little change as possible" as the smallest sum of squared changes in grams. That spreads the change over the ingredients according to how much each one moves the ratio; a plain sum of changes would instead remove whichever single ingredient works best, often all of the meal's protein. It offers up to three suggestions:
+
+- **Fewest changes:** as few ingredients as possible change (up to three).
+- **Spread it out:** every unlocked ingredient may change.
+- **Favor what I like:** liked ingredients are cheaper to add and dearer to cut; disliked ones the opposite.
+
+If the meal gives the kitchen scale's step (the app will use 1 g), amounts are then rounded to it while keeping the ratio within ±0.05 (or ±0.1, then ±0.2, when that's impossible). When no amounts work, it says why: no ingredient is fatty (or lean) enough, a lock or limit is in the way, or a calorie or nutrient limit conflicts with the ratio, with the closest value possible. The docstring at the top of the file describes the meal format, and `test_vectors/meals.json` has examples.
+
+To run its tests and rebuild the shared test meals:
+
+```
+.venv/Scripts/python -m unittest discover -s Optimizers
+.venv/Scripts/python Optimizers/make_meal_vectors.py
+```
 
 ## Building the app's food data
 
@@ -85,7 +106,7 @@ python -m unittest discover -s Food_Data
 
 ## Plans
 
-The next version will be a web app that works on phones and computers:
+The next step is a web app that works on phones and computers:
 
 - Build a meal by scanning product barcodes, searching for foods, or typing in values from a nutrition label.
 - Balance the meal: change the amounts as little as possible to reach the target ratio, choosing from a few suggested adjustments.
