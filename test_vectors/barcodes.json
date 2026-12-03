@@ -13,6 +13,8 @@
     {"input": "036000291453", "keys": [], "note": "wrong check digit"},
     {"input": "123036000291452", "keys": [], "note": "more than 14 digits that aren't leading zeros"},
     {"input": "0123456", "keys": [], "note": "fewer than 8 digits"},
+    {"input": "000000000000", "keys": [], "note": "all zeros: a placeholder in some USDA records, not a product's code, though its check digit works out"},
+    {"input": "00000000", "keys": [], "note": "all zeros as 8 digits, which would otherwise be read as EAN-8 and UPC-E"},
     {"input": "", "keys": [], "note": "empty"}
   ]
 }

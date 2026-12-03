@@ -316,8 +316,8 @@ def barcode_keys(raw):
 
     UPC-A, EAN-13 and GTIN-14 codes (including ones whose leading zeros were dropped) are
     left-padded with zeros. An 8-digit code may be EAN-8 or UPC-E, so it maps to every
-    reading whose check digit is valid. The web app must give identical results; see
-    test_vectors/barcodes.json.
+    reading whose check digit is valid. All zeros, a placeholder in some USDA records, isn't
+    valid either. The web app must give identical results; see test_vectors/barcodes.json.
     """
     digits = "".join(ch for ch in str(raw or "") if ch in "0123456789")
     if len(digits) > 14:
@@ -325,7 +325,7 @@ def barcode_keys(raw):
         if digits[:excess].strip("0"):
             return []
         digits = digits[excess:]
-    if len(digits) < 8:
+    if len(digits) < 8 or not digits.strip("0"):
         return []
     keys = []
     padded = digits.zfill(14)
