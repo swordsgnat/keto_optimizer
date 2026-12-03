@@ -33,6 +33,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/src/meal.ts`, `sources.ts`, `explain.ts`, `labelEntry.ts`, `myProducts.ts`, `format.ts` | The meal builder's logic, kept apart from the screen: the meal and its changes, ingredients from each source, Balance's results in plain language, values typed from a label, and products corrected to match a package. |
 | `app/src/barcodes.ts`, `foodData.ts`, `openFoodFacts.ts`, `nutrition.ts` | Barcode handling and food-data lookup, as in the Python scripts, and the Open Food Facts fallback. |
 | `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
+| `app/src/scanner.ts` | Camera scanning: the browser's own barcode reader where it has one, or zxing-cpp in WebAssembly, bundled with the app. |
 | `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
@@ -77,13 +78,14 @@ cd ..
 
 ## Running the web app
 
-The meal builder works in a browser: add ingredients by barcode digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks. The meal is kept on the device between visits.
+The meal builder works in a browser: add ingredients by scanning barcodes with the camera or typing their digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks. The meal is kept on the device between visits.
 
 Build the food data first (see below), then, in `app/`:
 
 ```
 npm install                       # once
 npm run dev                       # while developing: http://localhost:5173
+npm run dev:phone                 # the same over https on the local network, for a phone's camera
 npm run build && npm run preview  # the built app: http://localhost:4173
 ```
 

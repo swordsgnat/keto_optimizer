@@ -7,12 +7,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export async function launch(edge, outDir, { port = 9333, width = 400, height = 860 } = {}) {
+export async function launch(edge, outDir, { port = 9333, width = 400, height = 860, args = [] } = {}) {
   mkdirSync(outDir, { recursive: true });
   const profile = path.join(outDir, "profile");
   rmSync(profile, { recursive: true, force: true });
   const browser = spawn(edge, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-    "--no-first-run", "--disable-extensions", `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
+    "--no-first-run", "--disable-extensions", `--window-size=${width},${height}`, ...args, "about:blank"], { stdio: "ignore" });
   let targets;
   for (let i = 0; i < 150 && !targets; i++) {
     try { targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); } catch { await sleep(100); }
@@ -105,3 +105,30 @@ window.$type = (selector, value) => {
 };
 true;
 `;
+
+// EAN-13 patterns: L and R codes for each digit (G is R reversed), and the first digit's parity.
+const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+const R = L.map((code) => [...code].map((bit) => (bit === "0" ? "1" : "0")).join(""));
+const G = R.map((code) => [...code].reverse().join(""));
+const PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
+
+/** A video file (Y4M) of an EAN-13 barcode, for the browser's fake camera (--use-file-for-fake-video-capture). */
+export function writeBarcodeVideo(file, code, { width = 640, height = 480, module = 4, frames = 10 } = {}) {
+  const d = [...code].map(Number);
+  let bits = "101";
+  for (let i = 1; i < 7; i++) bits += (PARITY[d[0]][i - 1] === "L" ? L : G)[d[i]];
+  bits += "01010";
+  for (let i = 7; i < 13; i++) bits += R[d[i]];
+  bits += "101";
+  const x0 = Math.floor((width - bits.length * module) / 2);
+  const row = Buffer.alloc(width, 235);
+  [...bits].forEach((bit, i) => {
+    if (bit === "1") row.fill(16, x0 + i * module, x0 + (i + 1) * module);
+  });
+  const blank = Buffer.alloc(width, 235);
+  const luma = Buffer.concat(Array.from({ length: height }, (_, r) => (r >= 120 && r < 360 ? row : blank)));
+  const chroma = Buffer.alloc((width / 2) * (height / 2), 128);
+  const frame = Buffer.concat([Buffer.from("FRAME\n"), luma, chroma, chroma]);
+  const header = Buffer.from(`YUV4MPEG2 W${width} H${height} F30:1 Ip A1:1 C420jpeg\n`);
+  writeFileSync(file, Buffer.concat([header, ...Array(frames).fill(frame)]));
+}

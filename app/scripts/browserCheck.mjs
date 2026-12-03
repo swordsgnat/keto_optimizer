@@ -9,9 +9,12 @@
  * --off also looks a product up on Open Food Facts (this sends its barcode there).
  * The products are from the kitchen check, so they must be in the built data.
  */
-import { HELPERS, launch } from "./cdp.mjs";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { HELPERS, launch, writeBarcodeVideo } from "./cdp.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const CAMERA_CODE = "0073731004159";   // Mission soft taco tortillas (UPC-A 073731004159), as EAN-13
 const [, , url, outDir, ...flags] = process.argv;
 if (!url || !outDir) {
   console.error("usage: node browserCheck.mjs <app url> <output folder> [--off] [--browser <path>]");
@@ -19,7 +22,13 @@ if (!url || !outDir) {
 }
 const withOff = flags.includes("--off");
 const browserAt = flags.indexOf("--browser");
-const b = await launch(browserAt >= 0 ? flags[browserAt + 1] : EDGE, outDir);
+// The fake camera shows a barcode, and camera permission is granted without asking.
+mkdirSync(outDir, { recursive: true });
+const video = path.resolve(outDir, "barcode.y4m");
+writeBarcodeVideo(video, CAMERA_CODE);
+const b = await launch(browserAt >= 0 ? flags[browserAt + 1] : EDGE, outDir, {
+  args: ["--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${video}`, "--use-fake-ui-for-media-stream"],
+});
 const results = [];
 const check = async (name, expression) => {
   let ok = false, detail = "";
@@ -41,6 +50,19 @@ try {
   await b.waitFor("document.querySelector('h1')", "the app");
   await b.shot("01-empty");
   await check("empty meal says to add ingredients", `${text(".gauge-status")}.includes("Add ingredients")`);
+
+  await step("camera scanning", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open]')", "the add sheet");
+    await b.waitFor(`!$text("button", "Scan with the camera").disabled`, "food data loaded");
+    await b.evaluate(`$click("button", "Scan with the camera")`);
+    await b.waitFor(`${text(".product h3")} === "Soft Taco Flour Tortillas"`, "the scanned product", 30000);
+  });
+  await check("the scanned code is shown as printed", `document.querySelector("#barcode-digits").value === "073731004159"`);
+  await check("the camera is off once a code is found", "!document.querySelector('.camera video')");
+  await b.shot("01b-scanned", { full: false });
+  await b.evaluate(`$click(".close")`);
+  await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
 
   await step("USDA barcode", async () => {
     await b.evaluate(`$click("button", "Add an ingredient")`);

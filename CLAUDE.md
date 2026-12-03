@@ -54,13 +54,13 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 - Labels may print "<1g" for any amount under 1 g (the morsels' protein). "Enter from label" should accept it (0.5 g, the midpoint, is a proposal; not yet decided).
 - The Open Food Facts fallback is needed: 6 of the 25 products weren't in USDA, and Open Food Facts had 4 of them. The other 2 (8%) were in neither, so "enter from label" is a main path, not an edge case. Open Food Facts codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`); it answers HTTP 404 for a product it doesn't have.
 
-## Camera scanning (for phase 4)
+## Camera scanning
 
-`Food_Data/scan_barcodes.html` is a working prototype, checked end to end in headless Edge with a fake camera showing a barcode:
-- Use the native `BarcodeDetector` when `getSupportedFormats()` includes ean_13, ean_8, upc_a and upc_e (Android Chrome); otherwise the `barcode-detector` ponyfill (zxing-cpp in WebAssembly, MIT), which iPhones and Windows need. The prototype loads it from jsDelivr, pinned with an SRI hash; the app should bundle it and its .wasm so scanning works offline.
+`Food_Data/scan_barcodes.html` was the prototype; the app's version is `app/src/scanner.ts` (2026-12-03). Both are checked end to end in headless Edge with a fake camera showing a barcode:
+- Use the native `BarcodeDetector` when `getSupportedFormats()` includes ean_13, ean_8, upc_a and upc_e (Android Chrome); otherwise the `barcode-detector` ponyfill (zxing-cpp in WebAssembly, MIT), which iPhones and Windows need. The prototype loads it from jsDelivr, pinned with an SRI hash; the app bundles it (loaded only when needed) and its .wasm (`zxing-wasm/reader/zxing_reader.wasm?url`, passed to `prepareZXingModule`), so it doesn't use the CDN.
 - A code counts once it's read twice in a row, and the product just checked is ignored for a few seconds.
 - Readers can return a UPC-A as its 13-digit EAN-13 form with a leading 0 (zxing does, and so did the user's phone). `barcode_keys` treats both the same, but show the 12 digits printed on the package: the user took the 13-digit form for a misread. `scan_barcodes.html` does this (`asPrinted`).
-- The camera needs a secure context: https, or http://localhost.
+- The camera needs a secure context: https, or http://localhost. `npm run dev:phone` serves the app over https on the local network with the certificate `scan_barcodes.py` made in `Food_Data/scans/`.
 
 ## Food data format (the contract with the app)
 
@@ -83,7 +83,7 @@ Built into `app/public/data/`, which is git-ignored for now; whether to commit i
 - Optimizer environment: `.venv` (git-ignored) is Python 3.14 with highspy and cvxopt: `py -V:3.14 -m venv .venv`, then `.venv/Scripts/python -m pip install -r requirements.txt`. The default `python` is 3.15, for which cvxopt has no release yet.
 - Optimizer tests: `.venv/Scripts/python -m unittest discover -s Optimizers` (includes `test_against_2p1.py`, which checks keto_balance against the 2.1 optimizer and is skipped without cvxopt)
 - Rebuild the shared test meals after changing `keto_balance.py` (review the diff): `.venv/Scripts/python Optimizers/make_meal_vectors.py`
-- Web app: Node.js 26 LTS is installed in `C:\Program Files\nodejs` (a shell started before the install needs it added to PATH). In `app/`: `npm install` once, `npm test` (Vitest), `npm run typecheck` (TypeScript 7), `npm run dev` (http://localhost:5173), `npm run build` then `npm run preview` (http://localhost:4173).
+- Web app: Node.js 26 LTS is installed in `C:\Program Files\nodejs` (a shell started before the install needs it added to PATH). In `app/`: `npm install` once, `npm test` (Vitest), `npm run typecheck` (TypeScript 7), `npm run dev` (http://localhost:5173), `npm run dev:phone` (https on the local network, for a phone's camera), `npm run build` then `npm run preview` (http://localhost:4173).
 - Browser check of the built app, while `npm run preview` serves it: `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder> [--off]` (screenshots of each step go to the folder; `--off` sends one barcode to Open Food Facts).
 - Parity check of the TypeScript Balance against the Python reference, on random meals made from the built food data: `.venv/Scripts/python Optimizers/make_random_meals.py 5000 [seed] | node app/scripts/checkParity.mjs`
 

@@ -7,6 +7,7 @@ import { foodRatio, type Ingredient } from "../meal";
 import { findMyProduct, saveMyProduct, type MyProduct } from "../myProducts";
 import type { Basis } from "../nutrition";
 import { fetchOffProduct, type OffProduct } from "../openFoodFacts";
+import { CAMERA_MESSAGES, cameraError, cameraProblem, CameraScanner } from "../scanner";
 import {
   describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
   lookUpBarcode, productNotes, type BarcodeLookup,
@@ -125,14 +126,14 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
 }) {
   const [digits, setDigits] = useState("");
   const [state, setState] = useState<BarcodeState>({ kind: "idle" });
+  const [camera, setCamera] = useState(false);
   const asked = useRef(0);
 
-  const lookUp = async (event: FormEvent) => {
-    event.preventDefault();
-    if (food.data === null || digits.trim() === "") return;
+  const lookUpCode = async (code: string) => {
+    if (food.data === null || code.trim() === "") return;
     const ask = ++asked.current;
     const show = (next: BarcodeState) => ask === asked.current && setState(next);
-    const keys = [...barcodeKeys(digits), ...typedCandidates(digits).flatMap(barcodeKeys)];
+    const keys = [...barcodeKeys(code), ...typedCandidates(code).flatMap(barcodeKeys)];
     const mine = findMyProduct(localStorage, keys);
     if (mine !== null) {
       show({ kind: "mine", key: mine[0], product: mine[1] });
@@ -140,11 +141,21 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     }
     show({ kind: "looking" });
     try {
-      const found = await lookUpBarcode(food.data, digits);
+      const found = await lookUpBarcode(food.data, code);
       show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
     } catch (error) {
       show({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     }
+  };
+  const lookUp = (event: FormEvent) => {
+    event.preventDefault();
+    setCamera(false);
+    void lookUpCode(digits);
+  };
+  const scanned = (code: string) => {
+    setCamera(false);
+    setDigits(code);
+    void lookUpCode(code);
   };
 
   const askOpenFoodFacts = async (key: string) => {
@@ -163,19 +174,34 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
 
   return (
     <div className="barcode-tab">
+      {camera ? (
+        <CameraView onCode={scanned} onClose={() => setCamera(false)} />
+      ) : (
+        <button
+          type="button"
+          className="primary wide"
+          disabled={food.data === null}
+          onClick={() => {
+            asked.current++;   // drop any lookup still running
+            setState({ kind: "idle" });
+            setCamera(true);
+          }}
+        >
+          Scan with the camera
+        </button>
+      )}
       <form onSubmit={lookUp} className="inline-form">
-        <label htmlFor="barcode-digits">Barcode digits</label>
+        <label htmlFor="barcode-digits">Or type the barcode digits</label>
         <div className="row">
           <input
             id="barcode-digits"
             inputMode="numeric"
             autoComplete="off"
-            autoFocus
             value={digits}
             onChange={(event) => setDigits(event.target.value)}
             aria-describedby="barcode-help"
           />
-          <button type="submit" className="primary" disabled={food.data === null || digits.trim() === ""}>
+          <button type="submit" className="secondary" disabled={food.data === null || digits.trim() === ""}>
             Look up
           </button>
         </div>
@@ -286,6 +312,78 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
             onEdit={(basis) => onEnterLabel(offLabelForm(state.product, basis), state.key)}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+/** The camera's picture with a box to aim at; calls onCode with the first barcode it confirms. */
+function CameraView({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const scanner = useRef<CameraScanner | null>(null);
+  const found = useRef(onCode);
+  const [message, setMessage] = useState("Starting the camera…");
+  const [problem, setProblem] = useState(false);
+  const [light, setLight] = useState<boolean | null>(null);   // null: the camera has no light
+
+  useEffect(() => {
+    found.current = onCode;
+  });
+
+  useEffect(() => {
+    const blocked = cameraProblem();
+    if (blocked !== null || video.current === null) {
+      setMessage(CAMERA_MESSAGES[blocked ?? "failed"]);
+      setProblem(true);
+      return;
+    }
+    const reader = new CameraScanner(video.current, (code) => found.current(code));
+    scanner.current = reader;
+    let live = true;
+    reader.start().then(
+      (can) => {
+        if (!live) return;
+        setMessage("Hold a barcode inside the box.");
+        setLight(can.torch ? false : null);
+      },
+      (error: unknown) => {
+        if (!live) return;
+        setMessage(CAMERA_MESSAGES[cameraError(error)]);
+        setProblem(true);
+      },
+    );
+    return () => {
+      live = false;
+      reader.stop();
+    };
+  }, []);
+
+  return (
+    <div className="camera">
+      <div className="viewfinder" hidden={problem}>
+        <video ref={video} muted playsInline aria-label="Camera picture" />
+        <div className="aim" aria-hidden="true" />
+      </div>
+      <p role="status" className={problem ? "error" : "muted"}>
+        {message}
+      </p>
+      <div className="actions">
+        {light !== null && (
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={light}
+            onClick={() => {
+              scanner.current?.setTorch(!light);
+              setLight(!light);
+            }}
+          >
+            Light
+          </button>
+        )}
+        <button type="button" className="secondary" onClick={onClose}>
+          {problem ? "Close" : "Stop the camera"}
+        </button>
       </div>
     </div>
   );
