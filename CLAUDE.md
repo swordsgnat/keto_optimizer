@@ -20,7 +20,7 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 
 ## Status
 
-- Phase 1 (food data) is built from the October 2026 USDA release. The user is checking about 20 kitchen products: 7 so far, typed into `Food_Data/lookup_barcode.py`. The rest are scanned with a phone through `Food_Data/scan_barcodes.py`, which appends each lookup and the user's verdict and note to `Food_Data/scans/scans.jsonl` (git-ignored): read it for the results. Tofu, tortillas, rice vinegar, lemon juice and ketchup (Open Food Facts only) match; grits and semi-sweet morsels have outdated USDA labels.
+- Phase 1 (food data) is built from the October 2026 USDA release. The kitchen check is done (2026-12-03): 25 products, 7 typed into `Food_Data/lookup_barcode.py` and 18 scanned with a phone through `Food_Data/scan_barcodes.py` (each lookup, verdict and note is in `Food_Data/scans/scans.jsonl`, git-ignored). USDA had 19, and 16 match the package; grits and semi-sweet morsels have outdated labels, and Siggi's 4% skyr has a wrong 2026 record. Of the 6 not in USDA, Open Food Facts had 4 (ketchup, capers, maple syrup, whole milk); 2 were in neither.
 - Phase 2: the Python reference (`Optimizers/keto_balance.py`) and the shared test meals (`test_vectors/meals.json`) are done. The TypeScript port goes in `app/` and waits for Node.js, which isn't installed yet.
 
 ## Porting Balance to TypeScript
@@ -38,15 +38,18 @@ Turn the optimizer and food data into a public web app for **general keto** (not
 - USDA label data can be years old: the grits record is from a 2018 label that no longer matches the package. Show the source and `updatedYear`, show values per serving as printed, and make "edit to match my package" quick (saved on the device).
 - Labels round anything under 0.5 g per serving to 0 g. With a tiny serving (lemon juice, 1 tsp) the zeros can hide up to 10 g per 100 ml. The user decided (2026-12-03) that more precise sources win over label zeros: the build fills them from USDA lab values for common staples (heavy cream, eggs, bacon, butter, mayonnaise, lemon and lime juice, mustard, cooking spray), only when consistent with the label. Name matching beyond a curated list proved unreliable (honey matched to blueberries). For other products, the app should offer a "more precise match" from generic foods for the user to confirm, and warn lightly when the amount used is far above the serving.
 - USDA and Open Food Facts are each out of date for some products (morsels: USDA 2022 label had 8 g carbs, Open Food Facts and the package say 9 g). When both are available and disagree, show both and let the user pick or edit.
+- USDA records can be wrong even when recent. Siggi's 4% skyr (published 2026 from Euromonitor, whose 2,395 records are all new in 2026 and replaced the brands' own data) has a 1-cup label's values with the 3/4-cup (170 g) serving: about 33% high. A record's per-100 g values always agree with its own label values (all 403,051 records that have both), so this can't be caught within USDA; Open Food Facts or the package can. Most records (404,553) come from Label Insight, published 2019–2023; only GDSN (from manufacturers) and Euromonitor records are newer.
+- Open Food Facts' `_100g` fields mean per 100 ml for liquids (its data-fields.txt says "for 100 g or 100 ml of product"): the maple syrup's 90 g carbs is per 100 ml, about 68 g per 100 g. Take the basis from `product_quantity_unit` or `serving_quantity_unit` (`g` or `ml`), and ask when both are missing (as for the maple syrup). Its parsed quantities can be wrong ("1/2 gallon" became 7,570 ml); the unit is still usable.
+- Open Food Facts entries can be inconsistent: its Siggi's per-100 g macros are the per-serving numbers (18 g protein with 100 kcal). `check_values` accepts that, but `energy_mismatch` flags it: use it to ask the user to check the label.
 - Labels may print "<1g" for any amount under 1 g (the morsels' protein). "Enter from label" should accept it (0.5 g, the midpoint, is a proposal; not yet decided).
-- The Open Food Facts fallback is needed: a store-brand ketchup wasn't in USDA at all but was in Open Food Facts. Its codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`).
+- The Open Food Facts fallback is needed: 6 of the 25 products weren't in USDA, and Open Food Facts had 4 of them. The other 2 (8%) were in neither, so "enter from label" is a main path, not an edge case. Open Food Facts codes are 13 digits, or 8 for EAN-8 (`lookup_barcode.off_code`); it answers HTTP 404 for a product it doesn't have.
 
 ## Camera scanning (for phase 4)
 
 `Food_Data/scan_barcodes.html` is a working prototype, checked end to end in headless Edge with a fake camera showing a barcode:
 - Use the native `BarcodeDetector` when `getSupportedFormats()` includes ean_13, ean_8, upc_a and upc_e (Android Chrome); otherwise the `barcode-detector` ponyfill (zxing-cpp in WebAssembly, MIT), which iPhones and Windows need. The prototype loads it from jsDelivr, pinned with an SRI hash; the app should bundle it and its .wasm so scanning works offline.
 - A code counts once it's read twice in a row, and the product just checked is ignored for a few seconds.
-- zxing returns a UPC-A as its 13-digit EAN-13 form (leading 0); `barcode_keys` treats both the same.
+- Readers can return a UPC-A as its 13-digit EAN-13 form with a leading 0 (zxing does, and so did the user's phone). `barcode_keys` treats both the same, but show the 12 digits printed on the package: the user took the 13-digit form for a misread. `scan_barcodes.html` does this (`asPrinted`).
 - The camera needs a secure context: https, or http://localhost.
 
 ## Food data format (the contract with the app)
