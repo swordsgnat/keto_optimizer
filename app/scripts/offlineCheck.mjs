@@ -1,14 +1,17 @@
 /**
- * Checks that the built app can be installed and works offline, in headless Edge: it serves
- * app/dist itself, asks the browser whether the app can be installed (its manifest and icons), uses
- * the app once (a barcode lookup and a food search), then stops serving and turns the network
- * off, and checks that the app still opens, keeps the meal, balances, searches foods, and finds
- * the product looked up before, and that a product never looked up gets a clear message.
+ * Checks that the built app can be installed, updates, and works offline, in headless Edge: it
+ * serves app/dist itself, asks the browser whether the app can be installed (its manifest and
+ * icons), and uses the app once (a barcode lookup and a food search). Then it serves two new
+ * versions of the service worker, as after a deploy: one whose files don't include the page's
+ * (so the page is older, and is offered the new version), then one that has them all (so the
+ * page switches to it without asking). Last, it stops serving and turns the network off, and
+ * checks that the app still opens, keeps the meal, balances, searches foods, and finds the
+ * product looked up before, and that a product never looked up gets a clear message.
  *
  * Build the food data and the app first (in app/: npm run build), then run:
  *   node app/scripts/offlineCheck.mjs <output folder> [--browser <path>]
  */
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,9 +34,15 @@ if (!existsSync(path.join(DIST, "sw.js"))) {
   process.exit(2);
 }
 
+/** A new version's sw.js, served in place of the built one (see "Updates" below). */
+let newWorker = null;
 const sockets = new Set();
 const server = createServer((request, response) => {
   const url = new URL(request.url, `http://localhost:${PORT}`);
+  if (url.pathname === "/sw.js" && newWorker !== null) {
+    response.writeHead(200, { "Content-Type": "text/javascript" }).end(newWorker);
+    return;
+  }
   const file = path.join(DIST, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
   if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile()) {
     response.writeHead(404).end();
@@ -61,6 +70,19 @@ const check = async (name, expression) => {
   try { ok = await b.evaluate(`Promise.resolve(${expression}).then(Boolean)`); } catch (error) { detail = error.message; }
   results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
+/** The built sw.js as another version: `version`, with the app files that `keep` accepts. */
+const builtWorker = readFileSync(path.join(DIST, "sw.js"), "utf8");
+const workerVersion = (version, keep = () => true) => {
+  const files = JSON.parse(/const APP_FILES = (\[.*?\]);/.exec(builtWorker)[1]).filter(keep);
+  const source = builtWorker.replace(/const VERSION = "[^"]*";/, `const VERSION = "${version}";`)
+                            .replace(/const APP_FILES = \[.*?\];/, `const APP_FILES = ${JSON.stringify(files)};`);
+  if (!source.includes(`"${version}"`)) throw new Error("sw.js isn't as expected: no VERSION to change");
+  return source;
+};
+const entryScript = /<script[^>]* src="\.\/([^"]+)"/.exec(readFileSync(path.join(DIST, "index.html"), "utf8"))[1];
+const workerState = `navigator.serviceWorker.getRegistration().then((reg) => reg.waiting === null && reg.installing === null
+  && reg.active?.state === "activated" && navigator.serviceWorker.controller === reg.active)`;
+const appCaches = "caches.keys().then((names) => names.filter((name) => name.startsWith('app-')).join())";
 const text = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").replace(/\\s+/g, " ").trim()`;
 const addByBarcode = async (digits) => {
   await b.evaluate(`$click("button", "Add an ingredient")`);
@@ -111,6 +133,27 @@ try {
   await b.waitFor("document.querySelector('#generic-amount')", "amount");
   await b.evaluate(`$click(".product .actions button", "Add")`);
   await b.waitFor("document.querySelectorAll('.ingredient').length === 2", "chicken added");
+
+  // Updates. A new version whose files don't include this page's script: the page is older, so
+  // the new version is offered. The page looks for one when it's shown again.
+  newWorker = workerVersion("update-1", (file) => file !== entryScript);
+  await b.evaluate("window.notReloaded = true; document.dispatchEvent(new Event('visibilitychange')); true");
+  await b.waitFor(`${text(".update-notice")}.includes("new version")`, "the new version to be offered", 60000);
+  await check("a page of an older version is offered the new one", `${workerState}.then((settled) => !settled)`);
+  await b.shot("update-offered", { full: false });
+  await b.evaluate(`$click(".update-notice button", "Reload")`);
+  await b.waitFor("!window.notReloaded && document.querySelector('h1')", "the page to reload", 30000);
+  await b.evaluate(HELPERS);
+  await b.waitFor(workerState, "the new version to be in charge");
+  await check("Reload switches to it, and keeps the meal", `${appCaches}.then((names) => names === "app-update-1"
+    && !document.querySelector(".update-notice") && document.querySelectorAll(".ingredient").length === 2)`);
+  // Then one that has all of the page's files: the page is already that version, so it switches without asking.
+  newWorker = workerVersion("update-2");
+  await b.evaluate("window.notReloaded = true; document.dispatchEvent(new Event('visibilitychange')); true");
+  await b.waitFor(`${appCaches}.then((names) => names === "app-update-2")`, "the second new version", 60000);
+  await b.waitFor(workerState, "the second new version to be in charge");
+  await check("a page that is already the new version switches to it without asking",
+              `window.notReloaded === true && !document.querySelector(".update-notice")`);
 
   // Offline: no server, and no network.
   await stopServing();

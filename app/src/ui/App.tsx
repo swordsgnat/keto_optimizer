@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import type { Suggestion } from "../ketoBalance";
 import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction } from "../meal";
 import { restoreSavedMeal } from "../savedMeals";
+import { newVersion } from "../serviceWorker";
 import { AddIngredient } from "./AddIngredient";
 import { GoalsPanel } from "./GoalsPanel";
 import { useBalance, useFoodData } from "./hooks";
@@ -23,6 +24,7 @@ export function App() {
   const [mealsOpen, setMealsOpen] = useState(false);
   const [savedVersion, setSavedVersion] = useState(0);
   const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(null);
+  const update = useSyncExternalStore(newVersion.subscribe, newVersion.get);
 
   useEffect(() => saveMeal(localStorage, meal), [meal]);
 
@@ -55,6 +57,14 @@ export function App() {
         </div>
       </header>
       <main>
+        {update !== null && (
+          <div className="update-notice" role="status">
+            <span>A new version of {APP_NAME} is ready.</span>
+            <button type="button" className="link-button" onClick={() => update()}>
+              Reload
+            </button>
+          </div>
+        )}
         {mealsOpen && (
           <MealsPanel
             meal={meal}

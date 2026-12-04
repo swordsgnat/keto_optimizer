@@ -557,7 +557,8 @@ legend {
   border-color: var(--ok);
 }
 
-.undo {
+.undo,
+.update-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;

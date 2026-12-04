@@ -3,10 +3,14 @@
  * opens and works offline (camera scanning, search and Balance included).
  *   - The app's own files are kept per version and served from the device; their names
  *     change with their content, so a new version brings new files.
- *   - The page itself and the food data come from the network when it's there (so updates
- *     arrive), and from the device when it isn't. Each barcode file is kept once it has been
- *     used, so products looked up before can be found offline.
+ *   - The page itself comes from the network when it's there (so updates arrive), and from
+ *     this version's files when it isn't (so it always matches them).
+ *   - The food data comes from the network when it's there, and from the device when it
+ *     isn't. Each barcode file is kept once it has been used, so products looked up before can
+ *     be found offline.
  *   - Anything from elsewhere (Open Food Facts, links) goes straight to the network.
+ *   - A new version waits until no page of the old one is open, unless a page asks it to take
+ *     over now (src/serviceWorker.ts, which offers new versions).
  * The build (scripts/serviceWorkerPlugin.ts) fills in VERSION and APP_FILES.
  */
 
@@ -47,21 +51,49 @@ self.addEventListener("fetch", (event) => {
   if (path.startsWith("data/")) {
     event.respondWith(networkFirst(request, DATA_CACHE));
   } else if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request, APP_CACHE, here("index.html")));
+    event.respondWith(page(request));
   } else {
     event.respondWith(caches.match(request).then((cached) => cached ?? fetch(request)));
   }
 });
 
+// Messages from the app's pages (src/serviceWorker.ts):
+//   has-files: whether this version has all the given files (a page's scripts and stylesheets),
+//     that is, whether that page is already this version;
+//   skip-waiting: take over now, instead of once no page of the older version is open.
+self.addEventListener("message", (event) => {
+  const message = event.data ?? {};
+  if (message.type === "has-files") {
+    const files = new Set(APP_FILES.map(here));
+    event.ports[0]?.postMessage(Array.isArray(message.files) && message.files.every((file) => files.has(file)));
+  } else if (message.type === "skip-waiting") {
+    event.waitUntil(self.skipWaiting());
+  }
+});
+
+/**
+ * The page from the network; offline, this version's own copy. (A copy of the page from the
+ * network isn't kept: it may be a newer version than the files kept here.)
+ */
+async function page(request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    const cached = await (await caches.open(APP_CACHE)).match(here("index.html"));
+    if (cached) return cached;
+    throw error;
+  }
+}
+
 /** From the network, keeping a copy; from the device when the network fails. */
-async function networkFirst(request, cacheName, fallback) {
+async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
     if (response.ok) await cache.put(request, response.clone());   // a 404 (no such file) isn't kept
     return response;
   } catch (error) {
-    const cached = (await cache.match(request, { ignoreSearch: true })) ?? (fallback && (await cache.match(fallback)));
+    const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
     throw error;
   }
