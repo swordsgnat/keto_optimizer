@@ -448,6 +448,42 @@ try {
   await b.waitFor(`$text(".saved-meal", "Test dinner")`, "the delete undone");
   await check("deleting can be undone", `$all(".saved-meal").length === 1`);
 
+  await step("a day plan", async () => {
+    await b.evaluate(`$type("#meal-name", "Test lunch")`);
+    await b.evaluate(`$click(".meals button[type=submit]")`);
+    await b.waitFor(`$all(".saved-meal").length === 2 && document.querySelector("#day-meal")`, "two saved meals, and the day plan");
+    await b.evaluate(`$click(".day-plan button", "Add")`);
+    await b.waitFor(`$all(".day-meal").length === 1`, "a meal in the day");
+    await b.evaluate(`$click(".day-plan button", "Add")`);
+    await b.waitFor(`$all(".day-meal").length === 2`, "two meals in the day");
+  });
+  await check("the day plan offers the saved meals in turn",
+              `$all(".day-meal strong").map((el) => el.textContent).join() === "Test lunch,Test dinner"`);
+  await check("two of the same meal make a day at its ratio, with twice its calories", `(() => {
+    const meal = /· ([\\d.]+:1) · (\\d+) kcal/.exec(document.querySelector(".day-meal").textContent);
+    const day = /^The day · ([\\d.]+:1) ·.* (\\d+) kcal$/.exec(${text(".day-totals")});
+    return meal !== null && day !== null && meal[1] === day[1] && Math.abs(Number(day[2]) - 2 * Number(meal[2])) <= 1;
+  })()`);
+  await check("adding to the day plan is read out", `${text(".day-news")} === 'Added "Test dinner" to the day plan.'`);
+  await b.evaluate(`document.querySelector(".day-plan").scrollIntoView(); true`);
+  await b.shot("17-day-plan", { full: false });
+  await accessible("a day plan");
+  await step("keyboard: removing a meal from the day plan", async () => {
+    await b.evaluate(`document.querySelector(".day-meal button").focus(); true`);
+    await b.press("Enter");
+    await b.waitFor(`$all(".day-meal").length === 1`, "the meal removed from the day");
+  });
+  await check("keyboard: the next meal's Remove takes the focus",
+              `document.activeElement === document.querySelector(".day-meal button") && ${text(".day-meal strong")} === "Test dinner"`);
+  await step("deleting a saved meal that's in the day plan", async () => {
+    await b.evaluate(`document.querySelector('.saved-meal button[aria-label="Delete Test dinner"]').click(); true`);
+    await b.waitFor(`$all(".saved-meal").length === 1`, "the meal deleted");
+  });
+  await check("a deleted meal leaves the day plan", `$all(".day-meal").length === 0 && !document.querySelector(".day-totals")`);
+  await b.evaluate(`$click(".undo button", "Undo")`);
+  await b.waitFor(`$all(".saved-meal").length === 2`, "the delete undone");
+  await check("undoing the delete puts it back in the day plan", `${text(".day-meal strong")} === "Test dinner"`);
+
   // Keyboard use, with keys pressed as on a keyboard: when what had the focus closes or goes
   // away, the focus goes on to the next step, not back to the top of the page.
   const focusOn = (element) => `document.activeElement === ${element}`;

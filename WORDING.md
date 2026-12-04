@@ -389,6 +389,20 @@ After picking a food:
 - Open · Delete *(buttons; Delete is **read out** as "Delete {name}")*
 - Done *(button)*
 
+### Day plan (in Saved meals, once a meal is saved)
+
+- Day plan *(heading)*
+- Balance works on each meal on its own. To change one, open it above, balance it, and save it again.
+- {name} · {ratio} · {kcal} kcal · on target *(each meal of the day; in place of "on target": "below its goal of {goal}", "above its goal of {goal}", "on its goal, but outside a limit", "no protein or carbs yet", "check its limits" or "no ingredients")*
+- Remove *(button after each meal; **read out** as "Remove {name} from the day plan")*
+- The day · {ratio} · fat {g} g · protein {g} g · net carbs {g} g · {kcal} kcal *("carbs" when any meal counts total carbs)*
+- All {n} meals are on target. *("{n} of {n} meals are on target." otherwise; only with two meals or more)*
+- Some meals count total carbs, and others net carbs. *(when they differ)*
+- Add a meal to the day *(label of a list of the saved meals)* Add *(button)*
+- Added "{name}" to the day plan.
+- Removed "{name}" from the day plan.
+- The day plan couldn't be saved: the browser's storage is full or turned off.
+
 ## Where values come from
 
 In an ingredient's Options and on cards:

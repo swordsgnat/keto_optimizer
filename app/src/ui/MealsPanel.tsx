@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { formatRatio } from "../format";
 import type { MealState } from "../meal";
 import { deleteSavedMeal, loadSavedMeals, saveMealAs, type SavedMeal } from "../savedMeals";
+import { DayPlanSection } from "./DayPlan";
 
 interface Props {
   meal: MealState;
@@ -13,7 +14,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Save the current meal by name, and open or delete saved meals (all kept on the device). */
+/** Save the current meal by name, open or delete saved meals, and plan a day with them (all kept on the device). */
 export function MealsPanel({ meal, version, onSaved, onOpen, onDeleted, onClose }: Props) {
   const [name, setName] = useState(meal.name ?? "");
   const [changes, setChanges] = useState(0);
@@ -94,6 +95,7 @@ export function MealsPanel({ meal, version, onSaved, onOpen, onDeleted, onClose 
           ))}
         </ul>
       )}
+      {meals.length > 0 && <DayPlanSection meals={meals} />}
       <button type="button" className="secondary" onClick={onClose}>
         Done
       </button>
