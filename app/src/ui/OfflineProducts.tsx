@@ -1,3 +1,9 @@
+/**
+ * "Offline use", in the Goals panel: whether every product is on the device, and buttons to
+ * download them all, stop, update them to newer food data, or remove them (offlineProducts.ts
+ * does the work).
+ */
+
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { megabytes, offlineProducts } from "../offlineProducts";
 import type { FoodDataState } from "./hooks";

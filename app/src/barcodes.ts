@@ -1,8 +1,8 @@
 /**
- * Barcodes: the 14-digit keys the food data is looked up under, and help with digits people
- * type. Ports barcode_keys and its helpers from Food_Data/food_data.py and typed_candidates
- * and off_code from Food_Data/lookup_barcode.py. The data pipeline and the app must give
- * identical results; the shared cases are in test_vectors/barcodes.json.
+ * Barcodes: the 14-digit keys the food data is looked up under, the likely full barcode when
+ * someone types one with digits left out, the code Open Food Facts knows a product by, and
+ * where a barcode was issued. barcodeKeys must give the same keys as the data build
+ * (food_data.barcode_keys): test_vectors/barcodes.json has the cases both are tested on.
  */
 
 import type { LabelCarbs } from "./nutrition";
@@ -22,6 +22,7 @@ export function gtinCheckDigit(body: string): string {
   return String((10 - (total % 10)) % 10);
 }
 
+/** Whether a code of 8 digits or more ends in the right check digit. */
 export function isValidGtin(code: string): boolean {
   return code.length >= 8 && DIGITS.test(code) && gtinCheckDigit(code.slice(0, -1)) === code.slice(-1);
 }

@@ -1,3 +1,5 @@
+/** Tests for sources.ts: barcode lookups, ingredients from each source, and notes about products. */
+
 import { describe, expect, test } from "vitest";
 import { typedCandidates } from "./barcodes";
 import { FoodData, type BarcodeProduct, type GenericFood } from "./foodData";
@@ -34,7 +36,7 @@ async function fixture(): Promise<FoodData> {
   return FoodData.open(async (path) => files[path] ?? null);
 }
 
-describe("lookUpBarcode, as lookup_barcode.report", () => {
+describe("lookUpBarcode", () => {
   test("found as typed, including without its leading zero", async () => {
     const data = await fixture();
     expect(await lookUpBarcode(data, "036000291452")).toMatchObject({ kind: "found", key: "00036000291452" });
@@ -118,7 +120,7 @@ test("nutrition facts for an amount", () => {
     .toBe("23 kcal · fat 0.4 g · protein 2.9 g · carbs 3.6 g · fiber 2.2 g (net carbs 1.4 g)");
 });
 
-test("notes about label zeros, as lookup_barcode.describe_product", () => {
+test("notes about label zeros", () => {
   expect(productNotes(product("00075810001257"))).toEqual([
     "The label rounds under 0.5 g per serving down to 0, so the zero fat could each really be up to 2.8 g per 100 g."]);
   expect(productNotes(product("00044100105401"), "Cream, fluid, heavy whipping")).toEqual([

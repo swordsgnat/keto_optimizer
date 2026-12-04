@@ -1,3 +1,9 @@
+/**
+ * The Goals panel: the meal's target ratio and how carbs count (saved with the meal), how Balance
+ * rounds amounts (a setting for the device), optional limits for the whole meal, and, passed in
+ * as children, offline use.
+ */
+
 import { useState, type ReactNode } from "react";
 import type { LimitName } from "../ketoBalance";
 import { limitsSet, type Goals, type MealLimits } from "../meal";
@@ -6,7 +12,8 @@ import type { Settings } from "../settings";
 import { joinWords } from "../sources";
 import { NumberField } from "./NumberField";
 
-const PRESETS = [1, 1.5, 2, 3, 4];
+const PRESETS = [1, 1.5, 2, 3, 4];   // common ratios, one tap each
+/** The meal limits, in the order shown: name, label and unit. */
 const LIMIT_ROWS: [LimitName, string, string][] = [
   ["kcal", "Calories", "kcal"],
   ["protein", "Protein", "g"],

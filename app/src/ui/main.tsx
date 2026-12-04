@@ -1,3 +1,5 @@
+/** The app's starting point: shows the main screen (App.tsx), and starts the service worker in the built app. */
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { newVersion, startServiceWorker } from "../serviceWorker";

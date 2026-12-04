@@ -1,9 +1,9 @@
 /**
  * "Enter from label": values typed from a nutrition label, per serving, turned into values
- * per 100 g (or 100 ml) and checked like the food data. In the kitchen check, 2 of 25
- * products were in neither USDA's data nor Open Food Facts, so this is a main path. Labels
- * that list fiber apart from carbohydrate (Europe, Australia, New Zealand) are read as such:
- * their fiber is added to the carbs, as US labels count them.
+ * per 100 g (or 100 ml) and checked like the food data. In the kitchen check (DEVELOPING.md),
+ * 2 of 25 products were in neither USDA's data nor Open Food Facts, so this is a main path.
+ * Labels that list fiber apart from carbohydrate (Europe, Australia, New Zealand) are read as
+ * such: their fiber is added to the carbs, as US labels count them.
  */
 
 import type { Per100 } from "./foodData";

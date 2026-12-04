@@ -1,3 +1,5 @@
+/** Tests for explain.ts: every problem in the test meals (test_vectors/meals.json) in plain words. */
+
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { explainProblem, roundingNote } from "./explain";

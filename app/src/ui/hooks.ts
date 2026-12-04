@@ -1,4 +1,7 @@
-/** The app's connections to the food data and the Balance worker. */
+/**
+ * React hooks the screen shares: the food data, Balance in its worker, and keeping the keyboard
+ * focus somewhere useful when what had it closes or goes away.
+ */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { BalanceClient } from "../balanceClient";
@@ -12,6 +15,7 @@ export interface FoodDataState {
   error: string | null;
 }
 
+/** The food data being opened, or open: one for the whole app. */
 let opening: Promise<FoodData> | null = null;
 
 function openFoodData(): Promise<FoodData> {
@@ -24,6 +28,7 @@ function openFoodData(): Promise<FoodData> {
   return opening;
 }
 
+/** The food data, once open (meta.json read); `error` says why it couldn't be. */
 export function useFoodData(): FoodDataState {
   const [state, setState] = useState<FoodDataState>({ data: null, error: null });
   useEffect(() => {

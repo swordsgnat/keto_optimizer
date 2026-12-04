@@ -1,7 +1,7 @@
 /**
  * Open Food Facts, the fallback for barcodes that aren't in the USDA data (6 of 25 kitchen
  * products weren't, and it had 4 of them). What the kitchen check found about it (see
- * CLAUDE.md) shapes this module:
+ * DEVELOPING.md) shapes this module:
  *   - Its "_100g" fields mean per 100 ml for liquids; the basis comes from
  *     product_quantity_unit or serving_quantity_unit, and is unknown (ask) without them.
  *   - Entries can be inconsistent (per-serving numbers in the per-100 g fields), which the
@@ -9,7 +9,8 @@
  *   - It answers HTTP 404 for a product it doesn't have.
  *   - Its "carbohydrates" are mostly the label's own number, which leaves fiber out on labels
  *     from outside the US and Canada (see offTotalCarbs).
- * Its data is under the Open Database License: the app must credit it (see CLAUDE.md).
+ * Its data is under the Open Database License: the app credits it wherever its values are
+ * shown (OffCredit in ui/AddIngredient.tsx), and in the page's footer.
  */
 
 import { barcodeKeys, labelCarbsOf, offCode } from "./barcodes";

@@ -1,7 +1,7 @@
 /**
- * Tests for ketoBalance.ts: the shared test meals (test_vectors/meals.json, the results of the
- * Python reference, Optimizers/keto_balance.py), and the behaviour tests of
- * Optimizers/test_keto_balance.py, ported one for one.
+ * Tests for ketoBalance.ts: the test meals in test_vectors/meals.json, which must give the
+ * results of Balance's original Python version, and tests of its behaviour, ported one for one
+ * from the Python version's.
  */
 
 import { readFileSync } from "node:fs";

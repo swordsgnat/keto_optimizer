@@ -1,3 +1,14 @@
+/**
+ * The "Add an ingredient" sheet, with a tab for each way to find a food:
+ *   - Barcode, scanned with the camera or typed: a product the user saved for the barcode comes
+ *     first, then USDA's data (asking which product, when digits were left out), then Open Food
+ *     Facts. A USDA product can be compared with Open Food Facts, and any product edited to
+ *     match the package, which opens the label tab with its values filled in.
+ *   - Search foods: foods without a barcode, from USDA, with their household portions.
+ *   - From a label: values typed from a nutrition label, saved for the barcode if there is one.
+ * Each turns what it found into an Ingredient (sources.ts) for the meal.
+ */
+
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { asPrinted, barcodeKeys, labelCarbsOf, offCode, typedCandidates } from "../barcodes";
@@ -23,7 +34,7 @@ type Tab = "barcode" | "search" | "label";
 const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it "
   + "from the label. (To look up any barcode offline, download all products in Goals while you're online.)";
 
-/** Said for any failure but being offline, in place of the technical details (decided by the user, 2026-12-04). */
+/** Said for any failure but being offline, in place of the technical details (which go to the console). */
 const TECHNICAL = "there was a technical error. Try again, or enter it from the label.";
 
 /** Whether something failed for being offline; any other failure's details go to the console. */
@@ -155,6 +166,7 @@ function CardTitle({ children }: { children: ReactNode }) {
 /** The likeliest full barcode when digits were missing (see sources.lookUpBarcode). */
 type Guessed = { code: string; added: string } | null;
 
+/** What the barcode tab shows: a lookup under way, or what it found and where. */
 type BarcodeState =
   | { kind: "idle" }
   | { kind: "looking" }
@@ -173,6 +185,7 @@ function printed(key: string): string {
   return asPrinted(offCode(key));
 }
 
+/** Looks up a barcode, scanned or typed, and shows the product found, or what to do instead. */
 function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
   food: FoodDataState;
   netCarbs: boolean;
@@ -192,6 +205,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     };
   };
 
+  // The user's own product for the barcode first (under any reading of what was typed), then USDA's.
   const lookUpCode = async (code: string) => {
     if (food.data === null || code.trim() === "") return;
     const show = begin();
@@ -221,6 +235,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     void lookUpCode(code);
   };
 
+  /** For a barcode that isn't in USDA's data. */
   const askOpenFoodFacts = async (key: string, guessed: Guessed, show: (next: BarcodeState) => void) => {
     show({ kind: "off-looking", key, guessed });
     try {
@@ -461,12 +476,14 @@ function CameraView({ onCode, onClose }: { onCode: (code: string) => void; onClo
   );
 }
 
+/** The label form filled in from a USDA product, for "Edit to match my package". */
 function usdaLabelForm(product: BarcodeProduct): LabelForm {
   const serving = product.serving !== null && product.servingUnit === product.basis ? product.serving : null;
   return labelFormFrom(displayName(product.name), product.brand === null ? null : displayName(product.brand), product,
                        product.basis, serving, product.labelCarbs ?? "total");
 }
 
+/** The label form filled in from an Open Food Facts product, per 100 of the basis chosen. */
 function offLabelForm(product: OffProduct, basis: Basis | null): LabelForm {
   const unit = basis ?? "g";
   const per100 = offPer100(product);
@@ -477,6 +494,7 @@ function offLabelForm(product: OffProduct, basis: Basis | null): LabelForm {
   return labelFormFrom(product.name ?? "", product.brand, per100, unit, serving, product.labelCarbs);
 }
 
+/** A food's values per serving (when known) and per 100 g or ml, and its ratio on its own. */
 function Facts({ per100, basis, serving, servingLabel, netCarbs }: {
   per100: Per100;
   basis: Basis | null;
@@ -503,6 +521,7 @@ function Facts({ per100, basis, serving, servingLabel, netCarbs }: {
   );
 }
 
+/** "Compare with Open Food Facts" on a USDA product: not asked yet, asking, or the answer. */
 type OffCheck =
   | { kind: "idle" }
   | { kind: "looking" }
@@ -510,8 +529,14 @@ type OffCheck =
   | { kind: "error"; offline: boolean }
   | { kind: "found"; product: OffProduct };
 
+/** Whose values a USDA product's card adds: USDA's, or Open Food Facts' once compared. */
 type ValuesFrom = "usda" | "off";
 
+/**
+ * A product from USDA's data: its values, notes about them, where they're from, and a way to
+ * compare them with Open Food Facts (asked only when tapped). Add and "Edit to match my
+ * package" use the values the user chose.
+ */
 function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEditOff }: {
   code: string;
   product: BarcodeProduct;
@@ -530,6 +555,7 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
   useEffect(() => {
     if (check.kind !== "idle" && focusLost()) answer.current?.focus();
   }, [check.kind]);
+  // The lab-measured food that filled in the label's zeros, named in the product's notes.
   useEffect(() => {
     if (product.precise === null || food.data === null) return;
     let live = true;
@@ -730,6 +756,7 @@ function OffCredit({ product }: { product: OffProduct }) {
   );
 }
 
+/** A product the user typed in or corrected for this barcode, which is found before USDA's. */
 function MyProductCard({ code, product, netCarbs, onAdd, onEdit }: {
   code: string;
   product: MyProduct;
@@ -757,6 +784,7 @@ function MyProductCard({ code, product, netCarbs, onAdd, onEdit }: {
   );
 }
 
+/** A product from Open Food Facts; when it doesn't say whether its values are per 100 g or ml, the user picks. */
 function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
   code: string;
   product: OffProduct;
@@ -821,6 +849,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
 
 // ----------------------------------------------------------------------------- search
 
+/** Searches the foods without a barcode by name. */
 function SearchTab({ food, netCarbs, onAdd }: { food: FoodDataState; netCarbs: boolean; onAdd: (ingredient: Ingredient) => void }) {
   const { foods, error } = useGenericFoods(food);
   const [query, setQuery] = useState("");
@@ -868,6 +897,7 @@ function SearchTab({ food, netCarbs, onAdd }: { food: FoodDataState; netCarbs: b
   );
 }
 
+/** A food picked from the search, with its amount: 100 g to start, or one of its portions. */
 function GenericChoice({ food, netCarbs, onAdd, onBack }: {
   food: GenericFood;
   netCarbs: boolean;
@@ -938,6 +968,10 @@ const LABEL_CARBS: [LabelCarbs, string][] = [
   ["available", "Listed apart from the carbohydrate (Europe, Australia, New Zealand)"],
 ];
 
+/**
+ * Values typed from a nutrition label, per serving as printed. Mistakes are pointed out once Add
+ * has been tried. With a barcode, the values are saved on the device for it (myProducts.ts).
+ */
 function LabelTab({ initial, barcodeKey, onAdd }: {
   initial: LabelForm;
   barcodeKey: string | null;

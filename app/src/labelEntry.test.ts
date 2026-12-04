@@ -1,3 +1,5 @@
+/** Tests for labelEntry.ts: reading the numbers typed from a label, and filling the form in from a product. */
+
 import { describe, expect, test } from "vitest";
 import { EMPTY_LABEL, labelFormFrom, parseLabelNumber, readLabel, type LabelForm } from "./labelEntry";
 

@@ -1,3 +1,5 @@
+/** Tests for preciseMatch.ts: which products can be matched, the search it starts with, and the zeros it fills in. */
+
 import { describe, expect, test } from "vitest";
 import type { GenericFood } from "./foodData";
 import { createIngredient, type Ingredient } from "./meal";

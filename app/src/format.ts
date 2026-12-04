@@ -1,4 +1,4 @@
-/** Numbers as the app shows them. */
+/** Numbers, amounts, names and dates as the app shows them. */
 
 /** At most `digits` decimals, without trailing zeros: 2.00 is "2", 1.50 is "1.5". */
 export function trimmed(value: number, digits: number): string {
@@ -48,10 +48,10 @@ const NBSP = "\u00a0";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * A date as "29 Oct 2026": the day, the month's abbreviation, then the year (the user's choice,
- * 2026-12-04, as clearer than 2026-10-29 or a device's 10/29/2026). Takes a date as stored
- * ("2026-10-29") or a time ("2026-12-04T08:00:00.000Z", shown on the device's calendar);
- * anything else is shown as it is. No-break spaces keep a date on one line.
+ * A date as "29 Oct 2026": the day, the month's abbreviation, then the year, which can't be
+ * misread the way 10/29/2026 can. Takes a date as stored ("2026-10-29") or a time
+ * ("2026-12-04T08:00:00.000Z", shown on the device's calendar); anything else is shown as it
+ * is. No-break spaces keep a date on one line.
  */
 export function formatDate(value: string): string {
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

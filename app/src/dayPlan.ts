@@ -1,10 +1,9 @@
 /**
  * A day plan: saved meals for one day, and the day's totals. Balance works on each meal on its
- * own, not on the day (decided by the user, 2026-12-04): the day's fat, protein and carbs are
- * the meals' added up, so a day of meals at 2:1 is at 2:1 too. The plan refers to saved meals
- * by id, which saving under the same name keeps, so it always shows their latest version. A
- * meal deleted from the saved meals is left out, and is back if the delete is undone; the next
- * change to the plan drops it for good.
+ * own, not on the day: the day's fat, protein and carbs are the meals' added up, so a day of
+ * meals at 2:1 is at 2:1 too. The plan refers to saved meals by id, which saving under the same
+ * name keeps, so it always shows their latest version. A meal deleted from the saved meals is
+ * left out, and is back if the delete is undone; the next change to the plan drops it for good.
  */
 
 import { contribution, newId, summarize, type MealState, type MealStatus } from "./meal";

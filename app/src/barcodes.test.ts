@@ -1,6 +1,6 @@
 /**
- * Tests for barcodes.ts: the shared cases in test_vectors/barcodes.json, and results of the
- * Python functions it ports (food_data.py and lookup_barcode.py), recorded here.
+ * Tests for barcodes.ts: the cases shared with the data build (test_vectors/barcodes.json),
+ * and results recorded from the Python versions of these functions.
  */
 
 import { readFileSync } from "node:fs";
@@ -28,7 +28,7 @@ describe("shared barcode cases", () => {
   });
 });
 
-describe("the same results as the Python", () => {
+describe("the same results as the Python versions", () => {
   test("check digits", () => {
     expect(["03600029145", "400638133393", "9638507", ""].map(gtinCheckDigit)).toEqual(["2", "1", "4", "0"]);
     expect(isValidGtin("036000291452")).toBe(true);

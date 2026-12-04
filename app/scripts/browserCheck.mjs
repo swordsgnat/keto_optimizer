@@ -12,7 +12,7 @@
  * then run:
  *   node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder> [--off] [--browser <path>]
  * --off also looks a product up on the real Open Food Facts (this sends its barcode there).
- * The products are from the kitchen check, so they must be in the built data.
+ * The products are from the kitchen check (see DEVELOPING.md), so they must be in the built data.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

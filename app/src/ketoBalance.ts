@@ -2,14 +2,30 @@
  * Balance a keto meal: change ingredient amounts as little as possible to reach a target
  * ketogenic ratio, fat : (protein + carbs) by weight.
  *
- * This is the TypeScript port of Optimizers/keto_balance.py, which is the reference and
- * explains the method. The two keep the same structure, function by function, so they are
- * easy to compare (names follow each language's style: closest_amounts is closestAmounts
- * here), and both must give the same results on the shared test meals in
- * test_vectors/meals.json. Meals use the same JSON format; see MealInput.
+ * "As little as possible" is the smallest sum of squared changes in grams (or ml), with each
+ * ingredient's current amount as its target. A plain sum of changes would move only the single
+ * most effective ingredient, often removing the meal's protein; squaring spreads the change over
+ * the ingredients in proportion to how much each one moves the ratio. Strategies:
+ *   fewest     change as few ingredients as possible (up to 3), then as little as possible
+ *   spread     let every unlocked ingredient change
+ *   favorites  like spread, but liked ingredients are cheaper to increase and dearer to reduce
+ *              (disliked ones the opposite); offered only when something is liked or disliked
+ * Every suggestion keeps the meal's calories within half of where they started (unless the meal
+ * has calorie limits, which replace that range), and each amount between half and double what
+ * it was, unless the goals can't be reached that way. When the calories can't be kept within
+ * the range, there's no suggestion, and the problem says how many calories the goal needs.
+ * Amounts are then rounded to the kitchen scale's step (such as 1 g) by a small integer program
+ * that keeps the ratio within a tolerance; an ingredient can have its own step instead, such as
+ * one egg or half a tablespoon, for cooking without a scale. When the goals can't be reached,
+ * `explain` says why, and explain.ts puts that into words.
+ *
+ * Balance was first written in Python, and this port follows it function by function, so a few
+ * helpers copy Python's behaviour exactly (pySum, firstBest, combinations). The test meals in
+ * test_vectors/meals.json hold the Python version's results, which this must give; they also
+ * show the input format (MealInput).
  *
  * Load the solver once with `await loadSolver()`; `balance` then runs synchronously, so a
- * browser should call it from a Web Worker.
+ * browser should call it from a Web Worker (balanceWorker.ts).
  */
 
 import highsLoader, { type Highs, type InitOptions, type ModelData } from "highs";
@@ -76,7 +92,7 @@ export interface Suggestion {
   totals: Record<LimitName, number | null>;
 }
 
-/** Why a meal can't be balanced: a code and the numbers to explain it (see keto_balance.explain). */
+/** Why a meal can't be balanced: a code and the numbers to explain it (see explain, below). */
 export interface Problem {
   code: string;
   [field: string]: unknown;
@@ -436,7 +452,7 @@ function switchable(container: unknown, key: string, fallback: number, what: str
 
 /**
  * Python's sum() of floats, which since Python 3.12 compensates for rounding (Neumaier's
- * algorithm); matching it keeps the port's totals bit for bit the same as the reference's.
+ * algorithm); matching it keeps the totals bit for bit the same as the Python version's.
  */
 export function pySum(values: Iterable<number>): number {
   let sum = 0.0;

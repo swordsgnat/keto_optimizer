@@ -1,3 +1,5 @@
+/** Tests for format.ts: numbers, amounts, names and dates as the app shows them. */
+
 import { expect, test } from "vitest";
 import { displayName, formatAmount, formatChange, formatDate, formatGrams, formatKcal, formatRatio, localDate, parseAmount, trimmed } from "./format";
 

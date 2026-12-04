@@ -1,3 +1,9 @@
+/**
+ * One ingredient of the meal: its amount (with a household measure), what it adds to the meal, a
+ * warning when its label's zeros may hide real amounts, and its options: keep it as it is, prefer
+ * more or less of it, limits for Balance, portions, where its values are from, and Remove.
+ */
+
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GenericFood, Per100 } from "../foodData";
@@ -10,6 +16,7 @@ import type { FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
 import { PreciseMatch } from "./PreciseMatch";
 
+/** The choices under "When balancing", which Favor what I like uses. */
 const PREFERENCES: [Like, string][] = [
   [1, "Prefer more of it"],
   [0, "No preference"],
@@ -44,6 +51,7 @@ export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange
   const reversed = item.min !== null && item.max !== null && item.min > item.max;
   const optionsId = `options-${item.id}`;
   const amountId = `amount-${item.id}`;
+  /** Fills in the label's zeros from the lab-measured food picked (with Undo). */
   const useLabValues = (per100: Per100, lab: GenericFood) => {
     if (item.source.kind !== "usda") return;
     setMatching(false);

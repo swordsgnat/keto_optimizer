@@ -1,3 +1,5 @@
+/** Tests for meal.ts: changes to the meal, its totals and status, Balance's input, and keeping it on the device. */
+
 import { describe, expect, test } from "vitest";
 import {
   contribution, createIngredient, EMPTY_MEAL, foodRatio, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize,

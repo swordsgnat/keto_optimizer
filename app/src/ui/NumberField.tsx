@@ -1,3 +1,5 @@
+/** The text field for numbers: amounts, limits and the goal. */
+
 import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { formatAmount, parseAmount } from "../format";
 

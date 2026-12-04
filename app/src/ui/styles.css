@@ -1,3 +1,8 @@
+/*
+ * The app's look, for every screen. Colors are variables in :root, with a dark set for devices
+ * in dark mode. The layout is for phones first, and widens on bigger screens (min-width: 42rem).
+ */
+
 :root {
   color-scheme: light dark;
   --bg: #f5f4ef;

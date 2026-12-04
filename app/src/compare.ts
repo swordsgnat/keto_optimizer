@@ -1,9 +1,9 @@
 /**
  * A product's USDA values next to Open Food Facts', so the user can pick the one that matches
- * the package. The kitchen check found each source out of date for some products (the morsels:
- * USDA's 2022 label had 8 g carbs per serving, Open Food Facts and the package 9 g), and either
- * can be wrong (see CLAUDE.md). The values are compared per serving, as labels print them, and
- * count as different only when they would print differently on a label.
+ * the package. The kitchen check (see DEVELOPING.md) found each source out of date for some
+ * products (the morsels: USDA's 2022 label had 8 g carbs per serving, Open Food Facts and the
+ * package 9 g), and either can be wrong. The values are compared per serving, as labels print
+ * them, and count as different only when they would print differently on a label.
  */
 import type { BarcodeProduct } from "./foodData";
 import { NUTRIENTS, type Basis, type Nutrient } from "./nutrition";

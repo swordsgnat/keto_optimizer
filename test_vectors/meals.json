@@ -1,5 +1,5 @@
 {
- "about": "Test meals for the Balance feature, with the results of Optimizers/keto_balance.py (regenerate with Optimizers/make_meal_vectors.py). Rounded amounts must match exactly; exact amounts, ratios and totals to within 1e-4.",
+ "about": "Test meals for the Balance feature, with the results Balance must give, from its original Python version. Rounded amounts must match exactly; exact amounts, ratios and totals to within 1e-4.",
  "cases": [
   {
    "name": "breakfast to 2:1",

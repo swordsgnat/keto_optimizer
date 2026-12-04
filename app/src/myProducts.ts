@@ -1,7 +1,7 @@
 /**
  * Products the user entered or corrected from their own package ("edit to match my
  * package"), kept on the device by barcode key. A lookup finds these first: USDA's label
- * data can be years old (the kitchen check's grits), or wrong (its Siggi's skyr).
+ * data can be years old, or wrong (see the kitchen check in DEVELOPING.md).
  */
 
 import type { Per100 } from "./foodData";

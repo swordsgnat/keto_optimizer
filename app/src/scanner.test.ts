@@ -1,3 +1,5 @@
+/** Tests for scanner.ts: confirming a code, and camera problems in plain words (browserCheck.mjs tests a camera). */
+
 import { expect, test } from "vitest";
 import { cameraError, PAUSE_MS, ReadConfirmer } from "./scanner";
 

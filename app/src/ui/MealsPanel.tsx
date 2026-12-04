@@ -1,3 +1,5 @@
+/** The Meals panel: saving the meal by name, the saved meals, and the day plan (DayPlan.tsx). */
+
 import { useMemo, useState, type FormEvent } from "react";
 import { formatDate, formatRatio } from "../format";
 import type { MealState } from "../meal";

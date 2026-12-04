@@ -1,3 +1,8 @@
+/**
+ * Balance's answer, under the Balance button: a card for each suggestion (each amount now and
+ * suggested, and the meal's new totals), or why the meal can't reach its goals and what would help.
+ */
+
 import { explainProblem, roundingNote, STRATEGIES } from "../explain";
 import { formatAmount, formatChange, formatGrams, formatKcal, formatRatio } from "../format";
 import { householdAmount } from "../household";

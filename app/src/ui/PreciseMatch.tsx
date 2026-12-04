@@ -1,3 +1,8 @@
+/**
+ * "Find a more precise match", under an ingredient whose label shows zeros: a search of USDA's
+ * lab-measured foods, starting from the product's name, and what the food picked would fill in.
+ */
+
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { searchFoods, type GenericFood, type Per100 } from "../foodData";
 import { formatAmount, formatGrams, formatKcal, trimmed } from "../format";

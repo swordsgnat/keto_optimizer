@@ -1,3 +1,5 @@
+/** The gauge at the top of the main screen: the meal's ratio against its goal, and its totals. */
+
 import { formatGrams, formatKcal, formatRatio } from "../format";
 import type { LimitName } from "../ketoBalance";
 import type { Goals, MealStatus, MealSummary } from "../meal";

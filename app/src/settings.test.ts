@@ -1,3 +1,5 @@
+/** Tests for settings.ts: settings kept for the device, and the defaults for anything else. */
+
 import { expect, test } from "vitest";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings";
 

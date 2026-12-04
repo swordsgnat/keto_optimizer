@@ -1,3 +1,5 @@
+/** Tests for household.ts: household measures for amounts, and the kitchen measures Balance rounds to. */
+
 import { describe, expect, test } from "vitest";
 import { householdAmount, householdStep, measureFor, ML_IN, volumePortion } from "./household";
 

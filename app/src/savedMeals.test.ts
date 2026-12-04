@@ -1,3 +1,5 @@
+/** Tests for savedMeals.ts: saving meals by name, deleting and restoring them, and damaged or full storage. */
+
 import { expect, test } from "vitest";
 import { createIngredient, EMPTY_MEAL, type MealState } from "./meal";
 import { deleteSavedMeal, loadSavedMeals, restoreSavedMeal, saveMealAs } from "./savedMeals";

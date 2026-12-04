@@ -1,8 +1,8 @@
 /**
  * Ingredients from each source of food values: a USDA product found by its barcode, an Open
- * Food Facts product, a generic USDA food, or a label typed in. Also finds a typed barcode
- * the way Food_Data/lookup_barcode.py reports it, and describes products per serving as
- * printed on their labels.
+ * Food Facts product, a generic USDA food, or a label typed in. Also looks up a typed or
+ * scanned barcode (with the likely full barcode when digits were left out), and describes
+ * products per serving as printed on their labels.
  */
 
 import { barcodeKeys, digitsAdded, typedCandidates } from "./barcodes";
@@ -25,7 +25,10 @@ export type BarcodeLookup =
   | { kind: "missing"; key: string; guessed: { code: string; added: string } | null }
   | { kind: "invalid" };
 
-/** Look a typed or scanned barcode up as lookup_barcode.report does. */
+/**
+ * Look up a typed or scanned barcode in USDA's data. If it isn't there as typed and digits may
+ * have been left out (10 or 11 typed), the full barcodes it could be are tried as well.
+ */
 export async function lookUpBarcode(data: FoodData, barcode: string): Promise<BarcodeLookup> {
   const match = await data.findBarcode(barcode);
   if (match.key !== null && match.product !== null) return { kind: "found", key: match.key, product: match.product };

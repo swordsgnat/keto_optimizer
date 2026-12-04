@@ -1,3 +1,8 @@
+/**
+ * The day plan's part of the Meals panel: saved meals for one day, each with its ratio and
+ * status, and the day's totals. The plan itself is in dayPlan.ts.
+ */
+
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { addToDay, loadDay, nextMeal, removeFromDay, saveDay, summarizeDay, type DayPlan } from "../dayPlan";

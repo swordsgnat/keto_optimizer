@@ -1,8 +1,8 @@
 /**
- * The app's food data: static files that Food_Data/food_data.py builds into
- * app/public/data/ (see "Food data format" in CLAUDE.md). meta.json is read first;
- * generic.json holds foods without barcodes, and barcodes/NNN.json hold branded products by
- * their 14-digit key, so a lookup downloads only one small file.
+ * The app's food data: static files that Food_Data/food_data.py builds into app/public/data/
+ * (DEVELOPING.md describes their format). meta.json is read first; generic.json holds foods
+ * without barcodes, and barcodes/NNN.json hold branded products by their 14-digit key, so a
+ * lookup downloads only one small file.
  */
 
 import { barcodeKeys } from "./barcodes";
@@ -108,7 +108,7 @@ export class FoodData {
     return new FoodData(meta, read);
   }
 
-  /** The first of a barcode's keys that has a product, as lookup_barcode.Lookup.find. */
+  /** The first of a barcode's keys that has a product (an 8-digit code has two to try). */
   async findBarcode(barcode: string): Promise<BarcodeMatch> {
     const keys = barcodeKeys(barcode);
     const { shardStart, shardEnd, fields } = this.meta.barcodes;

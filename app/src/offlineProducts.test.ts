@@ -1,3 +1,5 @@
+/** Tests for offlineProducts.ts: downloading every barcode file, with a fake cache and network. */
+
 import { describe, expect, test } from "vitest";
 import type { Meta } from "./foodData";
 import { barcodeFileUrls, eachAtOnce, megabytes, offlineProducts, type OfflineEnv } from "./offlineProducts";

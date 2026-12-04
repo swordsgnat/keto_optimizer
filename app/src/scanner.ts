@@ -1,5 +1,5 @@
 /**
- * Camera scanning, as in the working prototype (Food_Data/scan_barcodes.html):
+ * Camera scanning:
  *   - The browser's own BarcodeDetector is used when it reads all four product formats
  *     (Android Chrome); otherwise zxing-cpp in WebAssembly (the barcode-detector ponyfill,
  *     MIT), which iPhones and Windows need. Both it and its .wasm are bundled with the app,

@@ -1,3 +1,5 @@
+/** Tests for serviceWorker.ts: starting the service worker and switching to new versions, with a fake browser. */
+
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ANSWER_TIMEOUT_MS, newVersion, startServiceWorker, type Update } from "./serviceWorker";
 

@@ -1,3 +1,5 @@
+/** Tests for compare.ts: how labels round, and USDA's values next to Open Food Facts', per serving. */
+
 import { describe, expect, test } from "vitest";
 import { compareWithOff, labelRounded, labelsDiffer } from "./compare";
 import type { BarcodeProduct } from "./foodData";

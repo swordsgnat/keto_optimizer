@@ -1,7 +1,7 @@
 /**
  * Tests for foodData.ts and openFoodFacts.ts. The food data is a small folder in the format
  * food_data.write_output produces; the Open Food Facts answers are shaped like the real
- * ones seen in the kitchen check.
+ * ones seen in the kitchen check (see DEVELOPING.md).
  */
 
 import { describe, expect, test, vi } from "vitest";
@@ -34,7 +34,7 @@ function readFixture() {
 }
 
 describe("FoodData", () => {
-  test("finds a product the way lookup_barcode.py does", async () => {
+  test("finds a product by its barcode, also with its leading zero dropped", async () => {
     const data = await FoodData.open(readFixture());
     const match = await data.findBarcode("36000291452");   // leading zero dropped
     expect(match.key).toBe("00036000291452");

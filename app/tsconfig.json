@@ -1,3 +1,5 @@
+// TypeScript's settings for the app, its tests and the build's plugins (npm run typecheck).
+// Vite builds the app; TypeScript only checks it (noEmit).
 {
   "compilerOptions": {
     "target": "ES2022",

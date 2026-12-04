@@ -1,3 +1,5 @@
+/** Tests for myProducts.ts: products saved for a barcode, found by any of its keys. */
+
 import { expect, test } from "vitest";
 import { findMyProduct, loadMyProducts, saveMyProduct } from "./myProducts";
 

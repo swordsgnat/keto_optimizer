@@ -1,6 +1,6 @@
 /**
- * Balance's results in plain language: why a meal can't reach its goals (see
- * keto_balance.explain for the codes and their numbers), and what each suggestion does.
+ * Balance's results in plain language: why a meal can't reach its goals (the codes and their
+ * numbers come from ketoBalance's explain), and what each suggestion does.
  */
 
 import { CALORIE_RANGE, DEFAULT_TOLERANCE, type Conflict, type LimitName, type Problem, type Strategy, type Suggestion } from "./ketoBalance";
@@ -24,7 +24,7 @@ function limitAmount(name: LimitName, value: number): string {
   return name === "kcal" ? `${formatKcal(value)} kcal` : `${formatGrams(value)} g`;
 }
 
-/** The calorie range Balance keeps unless the user sets calorie limits (see keto_balance's CALORIE_RANGE). */
+/** The calorie range Balance keeps unless the user sets calorie limits (ketoBalance's CALORIE_RANGE). */
 export const KEPT_CALORIES = `within ${CALORIE_RANGE * 100}% of what the meal has now`;
 
 function conflictText(conflict: Conflict, target: number | null, netCarbs: boolean): string {

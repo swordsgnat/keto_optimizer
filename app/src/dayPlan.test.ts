@@ -1,3 +1,5 @@
+/** Tests for dayPlan.ts: meals in a day, the day's totals, and saved meals deleted since. */
+
 import { expect, test } from "vitest";
 import { addToDay, EMPTY_DAY, loadDay, mealTotals, nextMeal, removeFromDay, saveDay, summarizeDay, type DayPlan } from "./dayPlan";
 import type { Per100 } from "./foodData";

@@ -1,3 +1,11 @@
+/**
+ * The main screen: the meal's ratio against its goal, its ingredients, the Balance button and
+ * its suggestions, with the Goals and Meals panels and the Add an ingredient sheet. The meal and
+ * the device's settings are saved on the device whenever they change. Bigger changes (using a
+ * suggestion, clearing the meal, opening or deleting a saved meal, removing an ingredient,
+ * filling in a label's zeros) offer Undo.
+ */
+
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Suggestion } from "../ketoBalance";
@@ -15,7 +23,7 @@ import { OfflineProducts } from "./OfflineProducts";
 import { RatioGauge } from "./RatioGauge";
 import { balanceNews, Suggestions } from "./Suggestions";
 
-/** The app's name (decided by the user, 2026-12-03). */
+/** The app's name, as the page shows it. */
 export const APP_NAME = "Keto Balance";
 
 /** What was just done, with a way back (`id` tells one from the next). */
@@ -45,6 +53,7 @@ export function App() {
   useEffect(() => saveMeal(localStorage, meal), [meal]);
   useEffect(() => saveSettings(localStorage, settings), [settings]);
 
+  /** Change the meal; an Undo offered before no longer applies. */
   const change = (action: MealAction) => {
     setUndo(null);
     dispatch(action);
