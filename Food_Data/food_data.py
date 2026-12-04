@@ -618,8 +618,10 @@ def write_output(out, generic, barcodes, releases):
     if barcode_dir.is_dir():   # remove files from an earlier build (only our own NNN.json files)
         for old in barcode_dir.glob("[0-9][0-9][0-9].json"):
             old.unlink()
+    size = 0   # of all the barcode files, which the app can download for offline use
     for shard, items in shards.items():
         write_json(barcode_dir / f"{shard}.json", {"items": items})
+        size += (barcode_dir / f"{shard}.json").stat().st_size
     write_json(out / "generic.json", {"foods": generic})
 
     meta = {
@@ -632,7 +634,7 @@ def write_output(out, generic, barcodes, releases):
         "barcodes": {"dir": "barcodes", "keyLength": 14, "shardStart": SHARD_START,
                      "shardEnd": SHARD_END, "fields": BRANDED_FIELDS, "count": len(barcodes),
                      "products": len({record[BRANDED_FIELDS.index("fdcId")] for record in barcodes.values()}),
-                     "files": len(shards)},
+                     "files": len(shards), "bytes": size},
     }
     write_json(out / "meta.json", meta)
     return meta

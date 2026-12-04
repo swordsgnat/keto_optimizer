@@ -96,7 +96,9 @@ function SuggestionCard({ suggestion, meal, kitchenMeasures, onUse }: Omit<Props
               <tr key={item.id}>
                 <th scope="row">{item.name}</th>
                 <td>
-                  {formatAmount(item.amount)} {item.basis}
+                  <span className="nowrap">
+                    {formatAmount(item.amount)} {item.basis}
+                  </span>
                   {before !== null && <span className="household">≈ {before}</span>}
                 </td>
                 <td>

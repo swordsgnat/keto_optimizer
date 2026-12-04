@@ -34,9 +34,9 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/src/barcodes.ts`, `foodData.ts`, `openFoodFacts.ts`, `nutrition.ts` | Barcode handling and food-data lookup, as in the Python scripts, and the Open Food Facts fallback. |
 | `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
 | `app/src/scanner.ts` | Camera scanning: the browser's own barcode reader where it has one, or zxing-cpp in WebAssembly, bundled with the app. |
-| `app/sw/sw.js`, `app/scripts/serviceWorkerPlugin.ts`, `app/src/serviceWorker.ts` | The service worker, which keeps the app and its food data on the device so that it can be installed and works offline; the build step that lists the app's files in it; and the page's side, which starts it and offers new versions. |
+| `app/sw/sw.js`, `app/scripts/serviceWorkerPlugin.ts`, `app/src/serviceWorker.ts`, `app/src/offlineProducts.ts` | The service worker, which keeps the app and its food data on the device so that it can be installed and works offline; the build step that lists the app's files in it; the page's side, which starts it and offers new versions; and downloading every product for offline use. |
 | `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step. |
-| `app/scripts/offlineCheck.mjs` | Checks in headless Edge that the browser can install the built app, that it switches to new versions, and that it opens and works with the network off. |
+| `app/scripts/offlineCheck.mjs` | Checks in headless Edge that the browser can install the built app, that it switches to new versions, that it opens and works with the network off, and that downloading all products makes any barcode work offline. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
 | `Optimizers/keto_calculator_python.py` | Version 1.1, an earlier version that solved the meal as a system of equations. |
@@ -95,7 +95,7 @@ npm run build && npm run preview  # the built app: http://localhost:4173
 
 With the built app being served, `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder>` runs through the main uses in headless Edge and saves a screenshot of each step (it answers Open Food Facts requests itself, so nothing is sent; add `--off` to include a real Open Food Facts lookup).
 
-The built app can be installed from the browser ("Install app", or "Add to Home Screen" on a phone) and works offline. The first visit keeps the app and the foods without barcodes on the device (about 7 MB). Branded products are split into 1,000 files of about 57 KB each, and each file is kept once a barcode in it has been looked up, so products looked up before are found offline. Looking up a new barcode, or anything on Open Food Facts, needs a connection; offline, the app says so and offers to enter the product from its label. Only the built app has the service worker that does this, not `npm run dev`. `node app/scripts/offlineCheck.mjs <output folder>` checks that the browser can install it, that it switches to new versions, and that it works with the network off (it serves `app/dist` itself).
+The built app can be installed from the browser ("Install app", or "Add to Home Screen" on a phone) and works offline. The first visit keeps the app and the foods without barcodes on the device (about 7 MB). Branded products are split into 1,000 files of about 57 KB each, and each file is kept once a barcode in it has been looked up, so products looked up before are found offline. Looking up a new barcode, or anything on Open Food Facts, needs a connection; offline, the app says so and offers to enter the product from its label. For shopping without signal, Goals has "Offline use": "Download all products" keeps every barcode file on the device (57 MB; only when asked), with a way to stop, update to newer data, or remove them again. Only the built app has the service worker that does this, not `npm run dev`. `node app/scripts/offlineCheck.mjs <output folder>` checks that the browser can install it, that it switches to new versions, that it works with the network off, and that after downloading all products a barcode never looked up is found offline (it serves `app/dist` itself).
 
 New versions: the app looks for one when it opens and whenever it's shown again. If the page in use is older than the new version (an installed app can stay open for days), it says "A new version of Keto Balance is ready" with a Reload button; the meal is kept. If the page already is the new version, which is usual when it was opened online after an update, it switches without asking.
 
@@ -118,7 +118,7 @@ python Food_Data/food_data.py
 
 It takes about half a minute, uses the newest download in each folder, writes about 55 MB to `app/public/data/`, and prints a report of what it kept, repaired and skipped:
 
-- `meta.json`: the dataset releases, field lists and counts.
+- `meta.json`: the dataset releases, field lists and counts, and the barcode files' total size.
 - `generic.json`: foods without barcodes (SR Legacy, Foundation Foods and FNDDS), with household portions such as "1 cup".
 - `barcodes/000.json` to `barcodes/999.json`: branded products keyed by their 14-digit barcode, split by three of its digits so the app downloads only one small file per scan.
 
@@ -166,7 +166,7 @@ The web app runs in a browser, scans barcodes with the camera, saves meals, and 
 ## Data sources
 
 - U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. <https://fdc.nal.usda.gov/> (public domain)
-- Open Food Facts, <https://world.openfoodfacts.org/>, for products USDA doesn't have, looked up when the user asks (Open Database License)
+- Open Food Facts, <https://world.openfoodfacts.org/>, for products USDA doesn't have (looked up automatically), and to compare a product's values when the user asks (Open Database License)
 - The Charlie Foundation's food table (not included)
 
 ## License

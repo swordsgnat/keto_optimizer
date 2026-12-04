@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { LimitName } from "../ketoBalance";
 import { limitsSet, type Goals, type MealLimits } from "../meal";
 import { KEPT_CALORIES } from "../explain";
@@ -21,9 +21,11 @@ interface Props {
   onChange: (goals: Partial<Goals>) => void;
   onSettings: (settings: Partial<Settings>) => void;
   onClose: () => void;
+  /** More settings for the device, after the goals (offline use). */
+  children?: ReactNode;
 }
 
-export function GoalsPanel({ goals, settings, onChange, onSettings, onClose }: Props) {
+export function GoalsPanel({ goals, settings, onChange, onSettings, onClose, children }: Props) {
   const limits = goals.limits ?? {};
   // Kept out of the way until wanted.
   const [showLimits, setShowLimits] = useState(() => limitsSet(goals.limits).length > 0);
@@ -139,6 +141,7 @@ export function GoalsPanel({ goals, settings, onChange, onSettings, onClose }: P
           </button>
         </p>
       )}
+      {children}
       <button type="button" className="secondary" onClick={onClose}>
         Done
       </button>

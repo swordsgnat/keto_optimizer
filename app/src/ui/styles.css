@@ -272,6 +272,17 @@ legend {
   margin-bottom: 0.9rem;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
+.offline progress {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.6rem;
+  accent-color: var(--accent);
+}
+
 .field > label:where(:not(.choice)) {
   display: block;
   font-weight: 600;

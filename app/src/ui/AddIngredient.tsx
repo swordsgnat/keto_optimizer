@@ -19,7 +19,8 @@ import { NumberField } from "./NumberField";
 
 type Tab = "barcode" | "search" | "label";
 
-const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it from the label";
+const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it "
+  + "from the label. (To look up any barcode offline, download all products in Goals while you're online.)";
 
 /** Why something failed, for "Couldn't…" messages; offline says so. */
 function failure(error: unknown, offline = "you're offline"): string {

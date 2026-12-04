@@ -4,9 +4,11 @@
  * icons), and uses the app once (a barcode lookup and a food search). Then it serves two new
  * versions of the service worker, as after a deploy: one whose files don't include the page's
  * (so the page is older, and is offered the new version), then one that has them all (so the
- * page switches to it without asking). Last, it stops serving and turns the network off, and
+ * page switches to it without asking). Then it stops serving and turns the network off, and
  * checks that the app still opens, keeps the meal, balances, searches foods, and finds the
- * product looked up before, and that a product never looked up gets a clear message.
+ * product looked up before, and that a product never looked up gets a clear message. Last, it
+ * serves the app again to download all products (Goals, "Offline use"), and checks offline
+ * that the product never looked up is found, until the products are removed again.
  *
  * Build the food data and the app first (in app/: npm run build), then run:
  *   node app/scripts/offlineCheck.mjs <output folder> [--browser <path>]
@@ -55,7 +57,8 @@ server.on("connection", (socket) => {
   sockets.add(socket);
   socket.on("close", () => sockets.delete(socket));
 });
-await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
+const serve = () => new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
+await serve();
 const stopServing = () => new Promise((resolve) => {
   server.close(resolve);
   for (const socket of sockets) socket.destroy();
@@ -84,6 +87,10 @@ const workerState = `navigator.serviceWorker.getRegistration().then((reg) => reg
   && reg.active?.state === "activated" && navigator.serviceWorker.controller === reg.active)`;
 const appCaches = "caches.keys().then((names) => names.filter((name) => name.startsWith('app-')).join())";
 const text = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").replace(/\\s+/g, " ").trim()`;
+const network = (offline) => b.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1,
+                                                                           uploadThroughput: -1 });
+const barcodeFilesKept = `caches.open("data").then((cache) => cache.keys())
+  .then((keys) => keys.filter((r) => r.url.includes("/data/barcodes/")).length)`;
 const addByBarcode = async (digits) => {
   await b.evaluate(`$click("button", "Add an ingredient")`);
   await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "the add sheet");
@@ -158,7 +165,7 @@ try {
   // Offline: no server, and no network.
   await stopServing();
   await b.send("Network.enable");
-  await b.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await network(true);
   await b.navigate(url);
   await b.evaluate(HELPERS);
   await b.waitFor("document.querySelector('h1')", "the app to open offline", 30000);
@@ -177,13 +184,45 @@ try {
 
   await addByBarcode("0688267061509");
   await b.waitFor("document.querySelector('.product h3, .error')", "the lookup");
-  await check("a product never looked up says why it can't be found", `${text(".barcode-tab .error")}.includes("you're offline")`);
+  await check("a product never looked up says why it can't be found", `${text(".barcode-tab .error")}.includes("you're offline")
+    && ${text(".barcode-tab .error")}.includes("download all products in Goals")`);
   await b.shot("offline-unknown-barcode", { full: false });
   await b.evaluate(`$click("[role=tab]", "Search foods")`);
   await b.waitFor("document.querySelector('#food-search')", "search");
   await b.evaluate(`$type("#food-search", "butter salted")`);
   await b.waitFor(`$all(".results .choice-button").length > 0 || document.querySelector(".search-tab .error")`, "results");
   await check("food search works offline", `$all(".results .choice-button").length > 0`);
+  await b.evaluate(`$click(".close")`);
+
+  // Online again: download all products, as before going somewhere without signal.
+  await serve();
+  await network(false);
+  await b.evaluate(`$click("button", "Goals")`);
+  await b.waitFor(`$text(".offline button", "Download all products")`, "the offer to download all products", 30000);
+  await check("the offer gives the size", `${text(".offline button")}.startsWith("Download all products (")
+    && ${text(".offline button")}.endsWith(" MB)")`);
+  await b.evaluate(`$click(".offline button", "Download all products")`);
+  await b.waitFor(`document.querySelector(".offline progress")`, "the download to start");
+  await b.shot("offline-downloading");
+  await b.waitFor(`${text(".offline")}.includes("All products with a barcode are on this device")`, "the download", 300000);
+  await check("every barcode file is on the device", `${barcodeFilesKept}.then((count) => count === 1000)`);
+  await b.shot("offline-downloaded");
+
+  // Offline again: the product never looked up is found now.
+  await stopServing();
+  await network(true);
+  await b.navigate(url);
+  await b.evaluate(HELPERS);
+  await b.waitFor("document.querySelector('h1')", "the app to open offline", 30000);
+  await addByBarcode("0688267061509");
+  await b.waitFor("document.querySelector('.product h3, .error')", "the lookup");
+  await check("with all products downloaded, one never looked up is found offline", `${text(".product h3")} === "Sour Cream"`);
+  await b.evaluate(`$click(".close")`);
+  await b.evaluate(`$click("button", "Goals")`);
+  await b.waitFor(`$text(".offline button", "Remove them from this device")`, "the downloaded products");
+  await b.evaluate(`$click(".offline button", "Remove them from this device")`);
+  await b.waitFor(`$text(".offline button", "Download all products")`, "the products to be removed");
+  await check("removing them leaves no barcode files", `${barcodeFilesKept}.then((count) => count === 0)`);
 } catch (error) {
   results.push(`STOPPED: ${error.message}`);
   try {

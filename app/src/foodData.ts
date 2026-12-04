@@ -24,6 +24,8 @@ export interface Meta {
     count: number;
     products: number;
     files: number;
+    /** All the barcode files' size (missing from data built before it was added). */
+    bytes?: number;
   };
 }
 

@@ -9,10 +9,11 @@ import { GoalsPanel } from "./GoalsPanel";
 import { useBalance, useFoodData } from "./hooks";
 import { IngredientRow } from "./IngredientRow";
 import { MealsPanel } from "./MealsPanel";
+import { OfflineProducts } from "./OfflineProducts";
 import { RatioGauge } from "./RatioGauge";
 import { Suggestions } from "./Suggestions";
 
-/** Working title; see the plan in CLAUDE.md. */
+/** The app's name (decided by the user, 2026-12-03). */
 export const APP_NAME = "Keto Balance";
 
 export function App() {
@@ -97,7 +98,9 @@ export function App() {
             onChange={(goals) => change({ type: "goals", goals })}
             onSettings={(changes: Partial<Settings>) => setSettings((current) => ({ ...current, ...changes }))}
             onClose={() => setGoalsOpen(false)}
-          />
+          >
+            <OfflineProducts food={food} />
+          </GoalsPanel>
         )}
         <section className="card" aria-labelledby="ingredients-title">
           <div className="section-head">

@@ -288,6 +288,8 @@ class BuildTests(unittest.TestCase):
             shard = json.loads((out / "barcodes" / "145.json").read_text(encoding="utf-8"))
             self.assertEqual(shard, {"items": {"00036000291452": record}})
             self.assertEqual((meta["barcodes"]["count"], meta["barcodes"]["products"]), (3, 2))
+            self.assertEqual(meta["barcodes"]["bytes"],
+                             sum(p.stat().st_size for p in (out / "barcodes").iterdir()))
             self.assertEqual(json.loads((out / "meta.json").read_text(encoding="utf-8")), meta)
 
     def test_lookup_finds_products_like_the_app(self):
