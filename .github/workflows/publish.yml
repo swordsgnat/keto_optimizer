@@ -1,0 +1,101 @@
+# Builds Keto Balance and publishes it on GitHub Pages, at
+# https://swordsgnat.github.io/keto_optimizer/, whenever main changes (changes to the
+# documentation alone don't need it), or when started by hand from the Actions tab.
+#
+# The food data isn't kept in the repository (about 57 MB, which every update would add to the
+# history), so this downloads USDA's FoodData Central datasets and builds it from them. When USDA
+# publishes a new release, put its file names below (from https://fdc.nal.usda.gov/download-datasets,
+# the JSON version of each).
+#
+# Once, in the repository's Settings > Pages, "Source" must be set to "GitHub Actions".
+
+name: Publish the app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write      # to publish to GitHub Pages
+  id-token: write   # to show GitHub Pages that the files come from this workflow
+
+concurrency:        # one publication at a time; a newer one waits for the one running
+  group: pages
+  cancel-in-progress: false
+
+env:
+  USDA: https://fdc.nal.usda.gov/fdc-datasets
+  BRANDED: FoodData_Central_branded_food_json_2026-10-29.zip
+  FOUNDATION: FoodData_Central_foundation_food_json_2026-10-29.zip
+  SR_LEGACY: FoodData_Central_sr_legacy_food_json_2018-04.zip
+  FNDDS: FoodData_Central_survey_food_json_2024-10-31.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # About 210 MB, downloaded again only when the file names above change.
+      - name: Reuse USDA's datasets from an earlier run
+        id: usda
+        uses: actions/cache@v6
+        with:
+          path: |
+            Food_Data/Branded
+            Food_Data/Foundation_Foods
+            Food_Data/SR_Legacy
+            Food_Data/FNDDS
+          key: usda-${{ env.BRANDED }}-${{ env.FOUNDATION }}-${{ env.SR_LEGACY }}-${{ env.FNDDS }}
+
+      - name: Download USDA's datasets
+        if: steps.usda.outputs.cache-hit != 'true'
+        run: |
+          download() {   # download <folder> <file name>
+            mkdir -p "Food_Data/$1"
+            curl --fail --location --retry 3 --silent --show-error -o "Food_Data/$1/$2" "$USDA/$2"
+          }
+          download Branded "$BRANDED"
+          download Foundation_Foods "$FOUNDATION"
+          download SR_Legacy "$SR_LEGACY"
+          download FNDDS "$FNDDS"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Test and build the food data
+        run: |
+          python -I -m unittest discover -s Food_Data
+          python -I Food_Data/food_data.py
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Check and build the app
+        working-directory: app
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

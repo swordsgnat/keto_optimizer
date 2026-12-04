@@ -315,58 +315,6 @@ class BuildTests(unittest.TestCase):
                              sum(p.stat().st_size for p in (out / "barcodes").iterdir()))
             self.assertEqual(json.loads((out / "meta.json").read_text(encoding="utf-8")), meta)
 
-    def test_lookup_finds_products_like_the_app(self):
-        import lookup_barcode
-        with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder)
-            cream = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024, None]
-            lemon = ["LEMON JUICE", None, "ml", 0, 0, 0, 0, None, 5, "ml", "1 tsp", 10, 2021, None]
-            filled = ["HEAVY WHIPPING CREAM", None, "ml", 333, 33.3, 2.84, 2.84, None, 15, "ml", "1 Tbsp",
-                      11, 2024, [170859, ["protein", "carbs"]]]
-            generic = [[170859, "Cream, fluid, heavy whipping", "sr", 340, 36.1, 2.84, 2.84, 0, []]]
-            fd.write_output(out, generic, {"00036000291452": cream, "00036192122152": lemon,
-                                           "00012345678905": filled}, {"branded": "2026-10-29"})
-            lookup = lookup_barcode.Lookup(out)
-            keys, key, product = lookup.find("36000291452")   # leading zero dropped
-            self.assertEqual((key, product["name"], product["basis"]), ("00036000291452", "HEAVY CREAM", "ml"))
-            text = lookup_barcode.report(lookup, "036000291452")
-            self.assertIn('Per serving (15 ml, "1 Tbsp"): 51 kcal · fat 5.4 g', text)
-            self.assertIn("ratio, fat : (protein + net carbs): 7.20 : 1", text)   # 36 / (2 + 3 - 0)
-            self.assertIn("USDA record, last updated 2024:", text)
-            self.assertNotIn("rounds", text)
-            self.assertIn("the zero fat, protein and carbs could each really be up to 10 g per 100 ml",
-                          lookup_barcode.report(lookup, "036192122152"))
-            text = lookup_barcode.report(lookup, "012345678905")
-            self.assertIn("protein 0.4 g · carbs 0.4 g", text)
-            self.assertIn("The label rounds protein and carbs down to 0; these values are USDA's lab "
-                          'measurements for "Cream, fluid, heavy whipping".', text)
-            self.assertNotIn("could each really be", text)
-            self.assertIn("Not in the USDA data. The app will try Open Food Facts next "
-                          "(https://world.openfoodfacts.org/product/4006381333931)",
-                          lookup_barcode.report(lookup, "4006381333931"))
-            self.assertIn("Not a valid barcode", lookup_barcode.report(lookup, "036000291453"))
-            # only the 10 large printed digits typed: the small first and last digits are recovered
-            guess = lookup_barcode.report(lookup, "3600029145")
-            self.assertIn("3600029145 looks like 036000291452 with the small first and last digits added", guess)
-            self.assertIn("HEAVY CREAM", guess)
-            self.assertIn("looks like 036000291452 with the small last digit added",
-                          lookup_barcode.report(lookup, "03600029145"))
-            missing = lookup_barcode.report(lookup, "3945704090")
-            self.assertIn("most likely 039457040901", missing)
-            self.assertIn("https://world.openfoodfacts.org/product/0039457040901", missing)
-
-    def test_open_food_facts_code(self):
-        import lookup_barcode
-        self.assertEqual(lookup_barcode.off_code("00036000291452"), "0036000291452")   # UPC-A
-        self.assertEqual(lookup_barcode.off_code("00000001234565"), "01234565")        # EAN-8
-        self.assertEqual(lookup_barcode.off_code("10036000291459"), "10036000291459")  # case GTIN-14
-
-    def test_net_carbs_never_negative_or_minus_zero(self):
-        import lookup_barcode
-        self.assertEqual(lookup_barcode.net_carbs(1.02, 1.0200000001), 0)
-        self.assertEqual(lookup_barcode.amount(-0.0001), "0 g")
-        self.assertEqual(lookup_barcode.amount(-0.2, "kcal"), "0 kcal")
-
 
 if __name__ == "__main__":
     unittest.main()

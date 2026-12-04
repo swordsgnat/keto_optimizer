@@ -1,27 +1,22 @@
+/**
+ * How Vite builds and serves the app, and how Vitest runs its tests.
+ *   - `npm run dev`: a development server on http://localhost:5173.
+ *   - `npm run dev:phone`: the same over https on the local network, so that a phone on the same
+ *     Wi-Fi can use its camera (browsers allow the camera only on secure pages). The certificate
+ *     is made up on this computer, so the phone warns about it the first time: continue anyway.
+ *   - `npm run build`: the app in dist/, with the food data from public/data and the service
+ *     worker (scripts/serviceWorkerPlugin.ts).
+ */
 /// <reference types="vitest/config" />
-import { existsSync, readFileSync } from "node:fs";
+import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { serviceWorker } from "./scripts/serviceWorkerPlugin.ts";
 
-// `npm run dev:phone` serves the app over https on the local network, so that a phone's camera
-// works (it needs a secure page). It uses the self-signed certificate that
-// Food_Data/scan_barcodes.py makes for this computer's address.
-const CERTIFICATE = new URL("../Food_Data/scans/", import.meta.url);
-
-function phoneHttps() {
-  const cert = new URL("cert.pem", CERTIFICATE);
-  const key = new URL("key.pem", CERTIFICATE);
-  if (!existsSync(cert) || !existsSync(key)) {
-    throw new Error("No certificate in Food_Data/scans/: run `python -I Food_Data/scan_barcodes.py` once to make one.");
-  }
-  return { cert: readFileSync(cert), key: readFileSync(key) };
-}
-
 export default defineConfig(({ mode }) => ({
-  base: "./",   // relative paths, so the built app works from any folder (such as GitHub Pages)
-  plugins: [react(), serviceWorker()],
-  worker: { format: "es" },
-  server: mode === "phone" ? { https: phoneHttps(), host: true } : {},
+  base: "./",   // relative paths, so the built app works from any folder (such as GitHub Pages')
+  plugins: [react(), serviceWorker(), ...(mode === "phone" ? [basicSsl()] : [])],
+  worker: { format: "es" },   // Balance's Web Worker is a module (see ui/hooks.ts)
+  server: mode === "phone" ? { host: true } : {},   // host: listen on the network, not only this computer
   test: { include: ["src/**/*.test.ts"] },
 }));
