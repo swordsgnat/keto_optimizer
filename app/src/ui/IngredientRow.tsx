@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { GenericFood, Per100 } from "../foodData";
 import { formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
+import { householdAmount } from "../household";
 import { contribution, foodRatio, type Ingredient, type Like, type MealAction } from "../meal";
 import { canMatchPrecisely } from "../preciseMatch";
 import { describeSource, factsLine, labelZeroWarning } from "../sources";
@@ -32,6 +33,7 @@ export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange
   const source = describeSource(item.source);
   const warning = labelZeroWarning(item);
   const ownRatio = foodRatio(item.per100, netCarbs);
+  const household = householdAmount(item, item.amount);
   const reversed = item.min !== null && item.max !== null && item.min > item.max;
   const optionsId = `options-${item.id}`;
   const amountId = `amount-${item.id}`;
@@ -59,13 +61,16 @@ export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange
             </span>
           )}
         </div>
-        <div className="amount">
-          <NumberField
-            id={amountId}
-            value={item.amount}
-            onValue={(amount) => amount !== null && update({ amount })}
-          />
-          <span className="unit">{item.basis}</span>
+        <div className="amount-box">
+          <div className="amount">
+            <NumberField
+              id={amountId}
+              value={item.amount}
+              onValue={(amount) => amount !== null && update({ amount })}
+            />
+            <span className="unit">{item.basis}</span>
+          </div>
+          {household !== null && <span className="household">≈ {household}</span>}
         </div>
       </div>
       <p className="ingredient-facts">

@@ -124,6 +124,7 @@ try {
   await b.evaluate(`$click(".product .actions button", "Add")`);
   await b.waitFor("!document.querySelector('dialog[open]') && document.querySelectorAll('.ingredient').length === 1", "cream added");
   await check("cream starts at one serving", `document.querySelector(".ingredient input").value === "15"`);
+  await check("its amount is also in tablespoons", `${text(".ingredient .household")} === "≈ 1 tbsp"`);
 
   await step("typed digits", async () => {
     await b.evaluate(`$click("button", "Add an ingredient")`);
@@ -165,6 +166,8 @@ try {
     await b.waitFor("document.querySelectorAll('.ingredient').length === 4", "spinach added");
   });
   await check("ratio is below the 2:1 goal", `${text(".gauge-status")} === "Below your goal."`);
+  await check("the egg's amount is also in large eggs",
+              `$all(".ingredient").find((li) => li.textContent.includes("Egg, whole")).querySelector(".household").textContent === "≈ 2 large"`);
   await b.shot("05-meal");
 
   await step("balance", async () => {
@@ -172,6 +175,7 @@ try {
     await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
   });
   await check("suggestions came back", "document.querySelectorAll('.suggestion').length >= 1");
+  await check("suggested amounts have household measures", "document.querySelectorAll('.suggestion .household').length >= 1");
   await check("each suggestion reaches 2:1", `$all(".suggestion-ratio").every((el) => /^(1\\.9[5-9]|2(\\.0[0-5])?):1$/.test(el.textContent))`);
   await b.shot("06-suggestions");
   await b.evaluate(`$click(".suggestion button", "Use these amounts")`);

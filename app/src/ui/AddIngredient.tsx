@@ -3,6 +3,7 @@ import { asPrinted, barcodeKeys, offCode, typedCandidates } from "../barcodes";
 import { compareWithOff } from "../compare";
 import { searchFoods, type BarcodeProduct, type GenericFood, type Per100 } from "../foodData";
 import { displayName, formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
+import { householdAmount } from "../household";
 import { EMPTY_LABEL, labelFormFrom, readLabel, type LabelField, type LabelForm } from "../labelEntry";
 import { foodRatio, type Ingredient } from "../meal";
 import { findMyProduct, saveMyProduct, type MyProduct } from "../myProducts";
@@ -809,6 +810,7 @@ function GenericChoice({ food, netCarbs, onAdd, onBack }: {
   onBack: () => void;
 }) {
   const [amount, setAmount] = useState<number | null>(100);
+  const household = amount === null ? null : householdAmount({ basis: "g", portions: food.portions }, amount);
   const source = describeSource({ kind: "generic", id: food.id, dataset: food.source });
   return (
     <article className="product" aria-label={food.name}>
@@ -825,6 +827,7 @@ function GenericChoice({ food, netCarbs, onAdd, onBack }: {
         <div className="amount">
           <NumberField id="generic-amount" value={amount} allowBlank onValue={setAmount} />
           <span className="unit">g</span>
+          {household !== null && <span className="household">≈ {household}</span>}
         </div>
       </div>
       {food.portions.length > 0 && (

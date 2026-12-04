@@ -9,6 +9,7 @@
  */
 import { labelsDiffer } from "./compare";
 import { searchFoods, type GenericFood, type Per100 } from "./foodData";
+import { volumePortion } from "./household";
 import type { Ingredient } from "./meal";
 import type { Nutrient } from "./nutrition";
 
@@ -17,26 +18,13 @@ export const LABEL_ZERO_LIMITS = { kcal: 5, fat: 0.5, protein: 0.5, carbs: 0.5 }
 export type ZeroNutrient = keyof typeof LABEL_ZERO_LIMITS;
 const ZERO_NUTRIENTS = Object.keys(LABEL_ZERO_LIMITS) as ZeroNutrient[];   // in food_data's order
 
-/** Millilitres in US household measures. */
-const ML: Record<string, number> = {
-  cup: 236.588, "fl oz": 29.5735, tbsp: 14.7868, tablespoon: 14.7868, tsp: 4.92892, teaspoon: 4.92892,
-};
-
 /**
- * A food's grams per ml, from a plain volume portion such as "1 cup" (the largest, for
- * precision); null when it has none. Portions with more words ("1 cup, whipped") don't count.
+ * A food's grams per ml, from its largest plain volume portion such as "1 cup" (for
+ * precision; "1 cup, whipped" doesn't count), within what liquids weigh; null when it has none.
  */
 export function gramsPerMl(food: GenericFood): number | null {
-  let best: { ml: number; density: number } | null = null;
-  for (const [label, grams] of food.portions) {
-    const match = /^(\d+(?:\.\d+)?|\d+\/\d+)\s+(cups?|fl oz|tbsp|tablespoons?|tsp|teaspoons?)$/i.exec(label.trim());
-    if (match === null || !(grams > 0)) continue;
-    const [top, bottom] = match[1].split("/").map(Number);
-    const ml = (bottom === undefined ? top : top / bottom) * ML[match[2].toLowerCase().replace(/s$/, "")];
-    const density = grams / ml;
-    if (density >= 0.5 && density <= 2 && (best === null || ml > best.ml)) best = { ml, density };
-  }
-  return best?.density ?? null;
+  const volume = volumePortion(food.portions, (ml, grams) => grams / ml >= 0.5 && grams / ml <= 2);
+  return volume === null ? null : volume.amount / volume.ml;
 }
 
 /** The serving a USDA product's label is per: its first portion (see sources.fromBarcodeProduct). */

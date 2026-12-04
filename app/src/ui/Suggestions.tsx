@@ -1,5 +1,6 @@
 import { explainProblem, roundingNote, STRATEGIES } from "../explain";
 import { formatAmount, formatChange, formatGrams, formatKcal, formatRatio } from "../format";
+import { householdAmount } from "../household";
 import type { Suggestion } from "../ketoBalance";
 import type { MealState } from "../meal";
 import type { BalanceRun } from "./hooks";
@@ -86,6 +87,7 @@ function SuggestionCard({ suggestion, meal, onUse }: { suggestion: Suggestion; m
         <tbody>
           {suggestion.changed.map((i) => {
             const item = meal.ingredients[i];
+            const household = householdAmount(item, suggestion.amounts[i]);
             return (
               <tr key={item.id}>
                 <th scope="row">{item.name}</th>
@@ -97,6 +99,7 @@ function SuggestionCard({ suggestion, meal, onUse }: { suggestion: Suggestion; m
                     {formatAmount(suggestion.amounts[i])} {item.basis}
                   </strong>{" "}
                   <span className="change">({formatChange(suggestion.amounts[i] - item.amount)})</span>
+                  {household !== null && <span className="household">≈ {household}</span>}
                 </td>
               </tr>
             );

@@ -822,3 +822,22 @@ ul.plain {
   color: var(--warn);
   font-weight: 600;
 }
+
+/* household measures beside amounts */
+
+.amount-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+}
+
+.household {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.changes .household {
+  display: block;
+}
