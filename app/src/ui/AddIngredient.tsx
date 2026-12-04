@@ -1,4 +1,5 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { asPrinted, barcodeKeys, offCode, typedCandidates } from "../barcodes";
 import { compareWithOff } from "../compare";
 import { searchFoods, type BarcodeProduct, type GenericFood, type Per100 } from "../foodData";
@@ -14,7 +15,7 @@ import {
   describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
   joinWords, lookUpBarcode, productNotes, type BarcodeLookup,
 } from "../sources";
-import { useGenericFoods, type FoodDataState } from "./hooks";
+import { focusLost, useFocusIfLost, useGenericFoods, type FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
 
 type Tab = "barcode" | "search" | "label";
@@ -54,9 +55,20 @@ export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
     if (element !== null && !element.open) element.showModal();
   }, []);
 
+  const closing = useRef(false);
+  /**
+   * Closes the sheet as the browser does on Escape, which puts the focus back where it was (Add
+   * an ingredient), and tells the page at once: the dialog's close event comes later, and the
+   * sheet could be opened again before it.
+   */
+  const close = () => {
+    closing.current = true;
+    dialog.current?.close();
+    onClose();
+  };
   const add = (ingredient: Ingredient) => {
     onAdd(ingredient);
-    onClose();
+    close();
   };
   const enterLabel = (form: LabelForm, key: string | null) => {
     setLabel((current) => ({ form, key, edit: current.edit + 1 }));
@@ -71,11 +83,19 @@ export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
   };
 
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="add-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-labelledby="add-title"
+      onCancel={close}   // Escape (or Back on Android)
+      onClose={() => closing.current || onClose()}   // closed some other way
+    >
       <div className="sheet-head">
         <h2 id="add-title">Add an ingredient</h2>
-        <button type="button" className="close" aria-label="Close" onClick={onClose}>
-          ×
+        <button type="button" className="close" aria-label="Close" onClick={close}>
+          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
+            <path d="M2 2 12 12M12 2 2 12" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
         </button>
       </div>
       <div role="tablist" aria-label="How to find it" className="tabs">
@@ -107,6 +127,19 @@ export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
         )}
       </div>
     </dialog>
+  );
+}
+
+/**
+ * A product card's name. It takes the focus when the card replaced the control that had it (a
+ * guess or a search result picked, the camera's picture closed on finding a barcode).
+ */
+function CardTitle({ children }: { children: ReactNode }) {
+  const ref = useFocusIfLost<HTMLHeadingElement>();
+  return (
+    <h3 ref={ref} tabIndex={-1}>
+      {children}
+    </h3>
   );
 }
 
@@ -353,6 +386,7 @@ function CameraView({ onCode, onClose }: { onCode: (code: string) => void; onClo
   const [message, setMessage] = useState("Starting the camera…");
   const [problem, setProblem] = useState(false);
   const [light, setLight] = useState<boolean | null>(null);   // null: the camera has no light
+  const stop = useFocusIfLost<HTMLButtonElement>();
 
   useEffect(() => {
     found.current = onCode;
@@ -409,7 +443,7 @@ function CameraView({ onCode, onClose }: { onCode: (code: string) => void; onClo
             Light
           </button>
         )}
-        <button type="button" className="secondary" onClick={onClose}>
+        <button ref={stop} type="button" className="secondary" onClick={onClose}>
           {problem ? "Close" : "Stop the camera"}
         </button>
       </div>
@@ -481,6 +515,11 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
   const [labFood, setLabFood] = useState<string | null>(null);
   const [check, setCheck] = useState<OffCheck>({ kind: "idle" });
   const [valuesFrom, setValuesFrom] = useState<ValuesFrom>("usda");
+  const answer = useRef<HTMLDivElement>(null);
+  // Asking removes the link (or Try again) that had the focus: it goes to the answer instead.
+  useEffect(() => {
+    if (check.kind !== "idle" && focusLost()) answer.current?.focus();
+  }, [check.kind]);
   useEffect(() => {
     if (product.precise === null || food.data === null) return;
     let live = true;
@@ -508,7 +547,7 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
                                   precise: product.precise !== null });
   return (
     <article className="product" aria-label={displayName(product.name)}>
-      <h3>{displayName(product.name)}</h3>
+      <CardTitle>{displayName(product.name)}</CardTitle>
       {product.brand !== null && <p className="brand">{displayName(product.brand)}</p>}
       <p className="muted">Barcode {printed(code)}</p>
       <Facts per100={product} basis={product.basis} serving={serving} servingLabel={product.household} netCarbs={netCarbs} />
@@ -532,18 +571,22 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
           (sends the barcode to Open Food Facts)
         </p>
       )}
-      {check.kind === "looking" && <p className="busy">Asking Open Food Facts…</p>}
-      {check.kind === "missing" && <p className="muted">Open Food Facts doesn't have this product.</p>}
-      {check.kind === "error" && (
-        <p className="error">
-          Couldn't reach Open Food Facts ({check.message}).{" "}
-          <button type="button" className="link-button" onClick={compare}>
-            Try again
-          </button>
-        </p>
-      )}
-      {check.kind === "found" && (
-        <OffComparison usda={product} off={check.product} netCarbs={netCarbs} valuesFrom={valuesFrom} onChoose={setValuesFrom} />
+      {check.kind !== "idle" && (
+        <div ref={answer} tabIndex={-1} aria-live="polite">
+          {check.kind === "looking" && <p className="busy">Asking Open Food Facts…</p>}
+          {check.kind === "missing" && <p className="muted">Open Food Facts doesn't have this product.</p>}
+          {check.kind === "error" && (
+            <p className="error">
+              Couldn't reach Open Food Facts ({check.message}).{" "}
+              <button type="button" className="link-button" onClick={compare}>
+                Try again
+              </button>
+            </p>
+          )}
+          {check.kind === "found" && (
+            <OffComparison usda={product} off={check.product} netCarbs={netCarbs} valuesFrom={valuesFrom} onChoose={setValuesFrom} />
+          )}
+        </div>
       )}
       <div className="actions">
         <button type="button" className="primary" onClick={() => (off !== null ? onAddOff(off.product, off.basis) : onAdd())}>
@@ -684,7 +727,7 @@ function MyProductCard({ code, product, netCarbs, onAdd, onEdit }: {
 }) {
   return (
     <article className="product" aria-label={product.name}>
-      <h3>{product.name}</h3>
+      <CardTitle>{product.name}</CardTitle>
       {product.brand !== null && <p className="brand">{product.brand}</p>}
       <p className="muted">
         Barcode {printed(code)} · your values from the package, saved on this device on {product.saved}
@@ -715,7 +758,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
   if (per100 === null) {
     return (
       <article className="product" aria-label={name}>
-        <h3>{name}</h3>
+        <CardTitle>{name}</CardTitle>
         <p>Open Food Facts has this product, but its nutrition facts can't be used. Enter them from the label.</p>
         <OffCredit product={product} />
         <button type="button" className="primary" onClick={() => onEdit(basis)}>
@@ -727,7 +770,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
   const serving = product.serving !== null && product.servingUnit === basis ? product.serving : null;
   return (
     <article className="product" aria-label={name}>
-      <h3>{name}</h3>
+      <CardTitle>{name}</CardTitle>
       {product.brand !== null && <p className="brand">{product.brand}</p>}
       <p className="muted">Barcode {printed(code)}</p>
       {product.basis === null && (
@@ -822,7 +865,7 @@ function GenericChoice({ food, netCarbs, onAdd, onBack }: {
   const source = describeSource({ kind: "generic", id: food.id, dataset: food.source });
   return (
     <article className="product" aria-label={food.name}>
-      <h3>{food.name}</h3>
+      <CardTitle>{food.name}</CardTitle>
       <Facts per100={food} basis="g" serving={null} servingLabel={null} netCarbs={netCarbs} />
       <p className="muted">
         {source.text} ·{" "}
@@ -886,10 +929,15 @@ function LabelTab({ initial, barcodeKey, onAdd }: {
   const error = (field: LabelField) => (tried ? result.errors[field] : undefined);
   const usable = Object.keys(result.errors).length === 0 && result.per100 !== null;
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setTried(true);
-    if (!usable) return;
+    const fields = event.currentTarget;
+    flushSync(() => setTried(true));
+    if (!usable) {
+      // To the first field to fix, which then reads out its error.
+      fields.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+      return;
+    }
     if (barcodeKey !== null) {
       saveMyProduct(localStorage, barcodeKey, {
         name: form.name.trim(), brand: form.brand.trim() === "" ? null : form.brand.trim(), basis: result.basis,

@@ -1,6 +1,6 @@
 /** The app's connections to the food data and the Balance worker. */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { BalanceClient } from "../balanceClient";
 import { fetchJson, FoodData, type GenericFood } from "../foodData";
 import type { BalanceResult } from "../ketoBalance";
@@ -94,4 +94,43 @@ export function useBalance(meal: MealState, settings: Settings): { run: BalanceR
     );
   }, [meal, settings]);
   return { run: run !== null && run.key === key ? run : null, start };
+}
+
+/** Whether the focus is lost: the control that had it was removed, so it's on the page itself. */
+export function focusLost(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
+/**
+ * For what's shown in place of the control that had the focus (the product for a guess or a
+ * search result picked, the undo message after Remove): focuses it when it appears, if the focus
+ * was lost with that control, so that it isn't left on the page and the next Tab doesn't start
+ * from the top. Give the element tabIndex={-1} unless it's a control. Only for what appears
+ * after something the user did: when the page loads, the focus is on the page as well.
+ */
+export function useFocusIfLost<T extends HTMLElement>(): RefObject<T | null> {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (focusLost()) ref.current?.focus();
+  }, []);
+  return ref;
+}
+
+/**
+ * A panel shown by a button (Goals, Meals). Closing it puts the focus back on the button that
+ * opened it, as its own Done button, which had the focus, goes with it.
+ */
+export function usePanel(): { open: boolean; show: () => void; close: () => void; toggle: () => void } {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const show = useCallback(() => {
+    // (A tap doesn't focus a button on iPhones, so the focus may be on the page itself.)
+    opener.current = document.activeElement instanceof HTMLElement && !focusLost() ? document.activeElement : null;
+    setOpen(true);
+  }, []);
+  const close = useCallback(() => {
+    setOpen(false);
+    if (opener.current?.isConnected) opener.current.focus();
+  }, []);
+  return { open, show, close, toggle: () => (open ? setOpen(false) : show()) };
 }

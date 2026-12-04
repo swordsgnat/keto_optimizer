@@ -1,11 +1,11 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { searchFoods, type GenericFood, type Per100 } from "../foodData";
 import { formatAmount, formatGrams, formatKcal, trimmed } from "../format";
 import type { Ingredient } from "../meal";
 import type { Nutrient } from "../nutrition";
 import { fillLabelZeros, suggestedQuery } from "../preciseMatch";
 import { factsLine, joinWords } from "../sources";
-import { useGenericFoods, type FoodDataState } from "./hooks";
+import { focusLost, useFocusIfLost, useGenericFoods, type FoodDataState } from "./hooks";
 
 const NAMES: Record<Nutrient, string> = { kcal: "calories", fat: "fat", protein: "protein", carbs: "carbs", fiber: "fiber" };
 const names = (nutrients: readonly Nutrient[]) => joinWords(nutrients.map((nutrient) => NAMES[nutrient]));
@@ -27,6 +27,11 @@ export function PreciseMatch({ item, food, onUse, onClose }: Props) {
   const results = useMemo(() => (foods === null ? [] : searchFoods(foods, deferred, 8)), [foods, deferred]);
   const [chosen, setChosen] = useState<GenericFood | null>(null);
   const searchId = `precise-${item.id}`;
+  const search = useRef<HTMLInputElement>(null);
+  // The link that opened this, or "Pick another food", had the focus and is gone: it goes to the search.
+  useEffect(() => {
+    if (chosen === null && focusLost()) search.current?.focus();
+  }, [chosen]);
 
   return (
     <section className="precise-match" aria-label={`A more precise match for ${item.name}`}>
@@ -40,7 +45,8 @@ export function PreciseMatch({ item, food, onUse, onClose }: Props) {
         <>
           <div className="field">
             <label htmlFor={searchId}>Search foods</label>
-            <input id={searchId} type="search" autoComplete="off" value={query} onChange={(event) => setTyped(event.target.value)} />
+            <input ref={search} id={searchId} type="search" autoComplete="off" value={query}
+                   onChange={(event) => setTyped(event.target.value)} />
           </div>
           {error !== null && <p className="error">The food list couldn't load ({error}).</p>}
           {foods === null && error === null && <p className="busy">Loading the food list…</p>}
@@ -74,6 +80,7 @@ function MatchResult({ item, lab, onUse, onBack }: {
   onUse: (per100: Per100) => void;
   onBack: () => void;
 }) {
+  const ref = useFocusIfLost<HTMLDivElement>();   // in place of the food picked
   const match = fillLabelZeros(item, lab);
   const back = (
     <button type="button" className="secondary" onClick={onBack}>
@@ -92,7 +99,7 @@ function MatchResult({ item, lab, onUse, onBack }: {
         + "which the label would show instead of 0. Pick a closer food, or keep the label's values.";
     }
     return (
-      <div className="match-result">
+      <div className="match-result" ref={ref} tabIndex={-1}>
         <p>{why}</p>
         <div className="actions">{back}</div>
       </div>
@@ -100,7 +107,7 @@ function MatchResult({ item, lab, onUse, onBack }: {
   }
   const amount = `${formatAmount(item.amount)} ${item.basis}`;
   return (
-    <div className="match-result">
+    <div className="match-result" ref={ref} tabIndex={-1}>
       <p>
         "{lab.name}" fits the label: it fills in {names(match.filled)}.
       </p>

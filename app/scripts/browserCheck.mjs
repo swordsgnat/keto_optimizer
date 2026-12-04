@@ -2,8 +2,11 @@
  * End-to-end check of the meal builder in headless Edge: barcodes (scanned with a fake camera,
  * typed, with digits missing, saved from a package), Open Food Facts for barcodes USDA doesn't
  * have and for comparing (answered by the check itself, so nothing is sent), food search,
- * label entry, Balance and its explanations, and keeping meals on the device. It saves a
- * screenshot of each step in the output folder.
+ * label entry, Balance and its explanations, and keeping meals on the device. Each main screen
+ * is also checked for accessibility with axe-core (WCAG 2.2 A and AA, and its best practices; in
+ * light and dark colors), and keyboard use is checked at the end: where the focus goes when what
+ * had it closes or goes away. It saves a screenshot of each step in the output folder, and what
+ * axe found in accessibility.json.
  *
  * Build the food data and the app, serve it (in app/: npm run build, then npm run preview),
  * then run:
@@ -11,9 +14,9 @@
  * --off also looks a product up on the real Open Food Facts (this sends its barcode there).
  * The products are from the kitchen check, so they must be in the built data.
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { HELPERS, launch, writeBarcodeVideo } from "./cdp.mjs";
+import { checkAccessibility, describeProblems, HELPERS, launch, writeBarcodeVideo } from "./cdp.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const CAMERA_CODE = "0073731004159";   // Mission soft taco tortillas (UPC-A 073731004159), as EAN-13
@@ -43,6 +46,15 @@ const step = async (name, fn) => {
 };
 const text = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").replace(/\\s+/g, " ").trim()`;
 const helpers = async () => b.evaluate(HELPERS);
+const accessibility = [];   // what axe found on each screen, for accessibility.json
+/** Checks the screen as it is now with axe-core (cdp.mjs's checkAccessibility), or only the part `within`. */
+const accessible = async (screen, within) => {
+  const { problems, toCheck } = await checkAccessibility(b, within);
+  accessibility.push({ screen, problems, toCheck });
+  results.push(`${problems.length === 0 ? "PASS" : "FAIL"}  accessibility: ${screen}`
+               + `${problems.length ? `  (${describeProblems(problems)})` : ""}`
+               + `${toCheck.length ? `  [axe couldn't decide, check by eye: ${describeProblems(toCheck)}]` : ""}`);
+};
 
 try {
   await b.navigate(url);
@@ -52,6 +64,7 @@ try {
   await b.waitFor("document.querySelector('h1')", "the app");
   await b.shot("01-empty");
   await check("empty meal says to add ingredients", `${text(".gauge-status")}.includes("Add ingredients")`);
+  await accessible("the empty meal");
 
   await step("camera scanning", async () => {
     await b.evaluate(`$click("button", "Add an ingredient")`);
@@ -80,6 +93,7 @@ try {
   await check("card shows the source year", `${text(".product")}.includes("label data from 2023")`);
   await check("card shows the 12 printed digits", `${text(".product")}.includes("Barcode 044100105401")`);
   await b.shot("02-usda-card", { full: false });
+  await accessible("a product's card");
 
   // Open Food Facts: the check answers the requests itself, so nothing is sent (with --off, all
   // but those for these products). Its heavy cream has the label's 0 g carbs, where USDA's has
@@ -92,6 +106,7 @@ try {
       serving_size: "1 tsp (5 g)", serving_quantity: "5", serving_quantity_unit: "g", last_modified_t: 1735689600,
       nutriments: { "energy-kcal_100g": 20, fat_100g: 0.5, proteins_100g: 1, carbohydrates_100g: 3, fiber_100g: 1 } },
     "0801152841325": null,   // not there either
+    [CAMERA_CODE]: null,     // the tortillas, compared in the keyboard steps
   };
   const offAsked = [];
   b.on("Fetch.requestPaused", ({ requestId, request }) => {
@@ -117,6 +132,9 @@ try {
               `${text(".comparison")}.includes("They differ in carbs") && $all(".compare tr.differs").length === 1`);
   await b.evaluate("document.querySelector('.comparison').scrollIntoView(); true");
   await b.shot("02b-compared", { full: false });
+  // Only the comparison: scrolled to it, the sheet's top is out of sight, where axe can't see its
+  // colors (it was checked on the card before).
+  await accessible("the comparison with Open Food Facts", ".comparison");
   await b.evaluate(`$text("label.choice", "Open Food Facts").querySelector("input").click(); true`);
   await b.evaluate(`$click(".product .actions button", "Edit to match my package")`);
   await b.waitFor("document.querySelector('#label-carbs')", "the label form");
@@ -145,6 +163,7 @@ try {
     await b.waitFor(`${text(".barcode-tab")}.includes("doesn't have it either")`, "the answer");
   });
   await check("a barcode in neither offers the label", `$text(".barcode-tab button", "Enter from the label")`);
+  await accessible("a barcode in neither");
   await b.evaluate(`$click(".close")`);
   await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
 
@@ -170,6 +189,7 @@ try {
   });
   await check("guess names the product and the added digits", `${text(".choice-button")}.includes("Sour Cream") && ${text(".choice-button")}.includes("688267061509")`);
   await b.shot("03-guesses", { full: false });
+  await accessible("guesses for typed digits");
   await b.evaluate(`$click(".choice-button", "Sour Cream")`);
   await b.waitFor(`${text(".product h3")} === "Sour Cream"`, "sour cream card");
   await b.evaluate(`$click(".product .actions button", "Add")`);
@@ -183,6 +203,7 @@ try {
     await b.evaluate(`$type("#food-search", "egg whole raw")`);
     await b.waitFor(`$text(".results .choice-button", "Egg, whole, raw, fresh")`, "egg result", 30000);
     await b.shot("04-search", { full: false });
+    await accessible("food search");
     await b.evaluate(`$click(".results .choice-button", "Egg, whole, raw, fresh")`);
     await b.waitFor("document.querySelector('#generic-amount')", "amount");
     await b.evaluate(`$click(".product .actions button", "Add")`);
@@ -203,6 +224,7 @@ try {
   await check("the egg's amount is also in large eggs",
               `$all(".ingredient").find((li) => li.textContent.includes("Egg, whole")).querySelector(".household").textContent === "≈ 2 large"`);
   await b.shot("05-meal");
+  await accessible("the meal");
 
   await step("balance", async () => {
     await b.evaluate(`$click("button.balance")`);
@@ -212,6 +234,7 @@ try {
   await check("suggested amounts have household measures", "document.querySelectorAll('.suggestion .household').length >= 1");
   await check("each suggestion reaches 2:1", `$all(".suggestion-ratio").every((el) => /^(1\\.9[5-9]|2(\\.0[0-5])?):1$/.test(el.textContent))`);
   await b.shot("06-suggestions");
+  await accessible("suggestions");
 
   // Amounts suggested for an ingredient, from the suggestions' tables (the bold "150 g").
   const suggested = (name) => `$all(".suggestion .changes tbody tr").filter((tr) => tr.querySelector("th").textContent.includes(${JSON.stringify(name)}))
@@ -222,6 +245,7 @@ try {
     await b.waitFor("document.querySelector('.goals')", "goals");
     await b.evaluate(`$text("label.choice", "Kitchen measures").querySelector("input").click(); true`);
     await b.waitFor("document.querySelectorAll('.suggestion').length === 0", "the earlier suggestions gone (Balance's input changed)");
+    await accessible("Goals, with kitchen measures");
     await b.evaluate(`$click("button", "Done")`);
     await b.evaluate(`$click("button.balance")`);
     await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
@@ -239,6 +263,7 @@ try {
   await check("undo is offered", `${text(".undo")}.includes("Amounts updated")`);
   await check("suggestions are gone once used", "document.querySelectorAll('.suggestion').length === 0");
   await b.shot("07-applied");
+  await accessible("amounts used, with undo");
   await step("back to the kitchen scale", async () => {
     await b.evaluate(`$click(".gauge-goal")`);
     await b.waitFor("document.querySelector('.goals')", "goals");
@@ -256,6 +281,7 @@ try {
   });
   await check("explains the fattiest ingredient", `${text(".problem")}.includes("fattiest here is Heavy Cream at 3.5")`);
   await b.shot("08-unreachable");
+  await accessible("an unreachable goal");
 
   await step("likes and locks", async () => {
     await b.evaluate(`$click(".presets button", "2:1")`);
@@ -276,6 +302,7 @@ try {
   await check("the kept egg isn't changed", `!$all(".suggestion .changes tbody th").some((th) => th.textContent.includes("Egg"))`);
   await check("badges show the choices", `${text(".ingredients")}.includes("Kept as is") && ${text(".ingredients")}.includes("Prefer less")`);
   await b.shot("09-preferences");
+  await accessible("ingredient options");
 
   const kcalMax = `document.querySelector('[aria-label="Calories, at most (kcal)"]')`;
   await step("limits for the meal", async () => {
@@ -291,6 +318,7 @@ try {
   await check("Balance explains the limit in the way",
               `${text(".problem")}.includes("not within every limit") && ${text(".problem")}.includes("Calories of at most 60 kcal")`);
   await b.shot("09b-meal-limits");
+  await accessible("limits for the meal");
   await b.evaluate(`$type(${kcalMax}, "")`);
   await b.waitFor("!document.querySelector('.gauge-totals .outside') && !document.querySelector('.problem')", "the limit cleared");
   await b.evaluate(`$click("button", "Done")`);
@@ -303,6 +331,7 @@ try {
     await b.evaluate(`$click(".label-tab button[type=submit]")`);
     await b.waitFor("document.querySelector('#label-name-error')", "errors shown");
     await b.shot("10-label-errors", { full: false });
+    await accessible("a label with errors");
     await b.evaluate(`$type("#label-name", "Test cheddar"); $type("#label-serving", "28"); $type("#label-kcal", "110"); $type("#label-fat", "9"); $type("#label-protein", "7"); $type("#label-carbs", "<1")`);
     await b.waitFor(`${text(".label-tab")}.includes("counts as 0.5 g")`, "the <1 note");
     await b.shot("11-label-filled", { full: false });
@@ -356,6 +385,7 @@ try {
   await check("the lab food fills in the label's zeros", `${text(".match-result")}.includes("fills in calories and carbs")`);
   await b.evaluate(`${vinegar}.scrollIntoView(); true`);
   await b.shot("12b-precise-match", { full: false });
+  await accessible("a more precise match");
   await b.evaluate(`$click(".match-result button", "Use these values")`);
   await b.waitFor(`!${vinegar}.querySelector(".note") && document.querySelector(".undo")`, "the values used");
   await check("filling in can be undone", `${text(".undo")}.includes("Filled in the label's zeros for Apple Cider Vinegar")`);
@@ -404,6 +434,7 @@ try {
     await b.evaluate(`$click(".header-actions button", "Meals")`);
     await b.waitFor(`$text(".saved-meal", "Test dinner")`, "the saved meal listed");
     await b.shot("15-saved-meals", { full: false });
+    await accessible("saved meals");
     await b.evaluate(`$click(".saved-meal button", "Open")`);
     await b.waitFor("document.querySelectorAll('.ingredient').length === 6", "the meal opened");
   });
@@ -416,10 +447,111 @@ try {
   await b.evaluate(`$click(".undo button", "Undo")`);
   await b.waitFor(`$text(".saved-meal", "Test dinner")`, "the delete undone");
   await check("deleting can be undone", `$all(".saved-meal").length === 1`);
+
+  // Keyboard use, with keys pressed as on a keyboard: when what had the focus closes or goes
+  // away, the focus goes on to the next step, not back to the top of the page.
+  const focusOn = (element) => `document.activeElement === ${element}`;
+  const addButton = `$text("main button", "Add an ingredient")`;
+  const balanceButton = `document.querySelector("button.balance")`;
+  /** Focuses the element, as Tab would, then presses the key (Enter clicks a button). */
+  const key = async (element, name = "Enter") => {
+    await b.evaluate(`${element}.focus(); true`);
+    await b.press(name);
+  };
+  await step("keyboard: a panel's Done", async () => {
+    await b.evaluate(`$click(".meals button", "Done")`);
+    await key(`$text(".header-actions button", "Goals")`);
+    await b.waitFor("document.querySelector('.goals')", "goals");
+    await key(`$text(".goals button", "Done")`);
+    await b.waitFor("!document.querySelector('.goals')", "goals closed");
+  });
+  await check("keyboard: Done puts the focus back on the panel's button", focusOn(`$text(".header-actions button", "Goals")`));
+  await step("keyboard: Escape", async () => {
+    await key(addButton);
+    await b.waitFor("document.querySelector('dialog[open]')", "the sheet");
+    await b.press("Escape");
+    await b.waitFor("!document.querySelector('dialog[open]')", "the sheet closed");
+  });
+  await check("keyboard: Escape closes the sheet, back on Add an ingredient", focusOn(addButton));
+  await step("keyboard: the sheet's close button", async () => {
+    await key(addButton);
+    await b.waitFor("document.querySelector('dialog[open]')", "the sheet");
+    await key(`document.querySelector("dialog .close")`);
+    await b.waitFor("!document.querySelector('dialog[open]')", "the sheet closed");
+  });
+  await check("keyboard: so does its close button", focusOn(addButton));
+  await step("keyboard: scanning", async () => {
+    await key(addButton);
+    await b.waitFor(`document.querySelector('dialog[open]') && !$text("button", "Scan with the camera").disabled`, "the sheet");
+    await key(`$text("button", "Scan with the camera")`);
+    await b.waitFor(`${text(".product h3")} === "Soft Taco Flour Tortillas"`, "the scanned product", 30000);
+  });
+  await check("keyboard: the scanned product's name takes the focus", focusOn(`document.querySelector(".product h3")`));
+  await step("keyboard: comparing", async () => {
+    await key(`$text(".product .link-button", "Compare with Open Food Facts")`);
+    await b.waitFor(`${text(".product")}.includes("Open Food Facts doesn't have this product")`, "the answer");
+  });
+  await check("keyboard: Open Food Facts' answer takes the focus from the link",
+              `document.activeElement.getAttribute("aria-live") === "polite" && document.activeElement.textContent.includes("doesn't have this product")`);
+  await step("keyboard: a mistake on a label", async () => {
+    await key(`$text("[role=tab]", "From a label")`);
+    await b.waitFor("document.querySelector('#label-name')", "the label form");
+    await key(`document.querySelector(".label-tab button[type=submit]")`);
+    await b.waitFor("document.querySelector('#label-name-error')", "the errors");
+  });
+  await check("keyboard: the first field to fix takes the focus, with its error",
+              `document.activeElement.id === "label-name" && document.activeElement.getAttribute("aria-describedby") === "label-name-error"`);
+  await step("keyboard: a search result", async () => {
+    await key(`$text("[role=tab]", "Search foods")`);
+    await b.waitFor(`document.activeElement === document.querySelector("#food-search")`, "the search box focused");
+    await b.evaluate(`$type("#food-search", "butter salted")`);
+    await b.waitFor(`$text(".results .choice-button", "Butter, salted")`, "the butter", 30000);
+    await key(`$text(".results .choice-button", "Butter, salted")`);
+    await b.waitFor("document.querySelector('#generic-amount')", "the butter's card");
+  });
+  await check("keyboard: the food picked takes the focus from its search result", focusOn(`document.querySelector(".product h3")`));
+  await step("keyboard: adding", async () => {
+    await b.evaluate(`$type("#generic-amount", "10")`);
+    await key(`$text(".product .actions button", "Add")`);
+    await b.waitFor("!document.querySelector('dialog[open]')", "the sheet closed");
+  });
+  await check("keyboard: adding closes the sheet, back on Add an ingredient", `${focusOn(addButton)} && $all(".ingredient").length === 7`);
+  await step("keyboard: Balance", async () => {
+    await key(balanceButton);
+    await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
+  });
+  await check("keyboard: Balance keeps the focus while it runs", focusOn(balanceButton));
+  await check("Balance's answer is read out", `(() => {
+    const news = document.querySelector(".balance-news").textContent, cards = $all(".suggestion").length;
+    if (cards > 0) return news === (cards === 1 ? "One suggestion, below." : cards + " suggestions, below.");
+    return news !== "" && news === (document.querySelector(".problem h2, .done")?.textContent ?? "");
+  })()`);
+  await step("keyboard: using a suggestion", async () => {
+    await key(`$text(".suggestion button", "Use these amounts")`);
+    await b.waitFor("!document.querySelector('.suggestion')", "the amounts used");
+  });
+  await check("keyboard: the undo message takes the focus from Use these amounts",
+              `${focusOn(`document.querySelector(".undo")`)} && ${text(".undo")}.includes("Amounts updated")`);
+  await step("keyboard: Undo", async () => {
+    await key(`$text(".undo button", "Undo")`);
+    await b.waitFor("!document.querySelector('.undo')", "undone");
+  });
+  await check("keyboard: after Undo, the focus is on Balance", focusOn(balanceButton));
+  const butter = `$all(".ingredient").find((li) => li.textContent.includes("Butter"))`;
+  await step("keyboard: removing an ingredient", async () => {
+    await key(`[...${butter}.querySelectorAll(".link-button")].find((el) => el.textContent === "Options")`);
+    await b.waitFor(`${butter}.querySelector("button.danger")`, "the butter's options");
+    await key(`${butter}.querySelector("button.danger")`);
+    await b.waitFor("$all('.ingredient').length === 6", "the butter removed");
+  });
+  await check("keyboard: the undo message takes the focus from Remove",
+              `${focusOn(`document.querySelector(".undo")`)} && ${text(".undo")}.includes("Removed Butter")`);
+  await b.shot("16-keyboard", { full: false });
 } catch (error) {
   results.push(`STOPPED: ${error.message}`);
   try { await b.shot("zz-failure", { full: false }); } catch { /* ignore */ }
 } finally {
+  writeFileSync(path.join(outDir, "accessibility.json"), JSON.stringify(accessibility, null, 2));
   console.log(results.join("\n"));
   if (b.logs.length) console.log("\nBrowser messages:\n" + b.logs.join("\n"));
   await b.close();

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Suggestion } from "../ketoBalance";
 import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction } from "../meal";
 import { restoreSavedMeal } from "../savedMeals";
@@ -6,15 +7,22 @@ import { newVersion } from "../serviceWorker";
 import { loadSettings, saveSettings, type Settings } from "../settings";
 import { AddIngredient } from "./AddIngredient";
 import { GoalsPanel } from "./GoalsPanel";
-import { useBalance, useFoodData } from "./hooks";
+import { focusLost, useBalance, useFocusIfLost, useFoodData, usePanel } from "./hooks";
 import { IngredientRow } from "./IngredientRow";
 import { MealsPanel } from "./MealsPanel";
 import { OfflineProducts } from "./OfflineProducts";
 import { RatioGauge } from "./RatioGauge";
-import { Suggestions } from "./Suggestions";
+import { balanceNews, Suggestions } from "./Suggestions";
 
 /** The app's name (decided by the user, 2026-12-03). */
 export const APP_NAME = "Keto Balance";
+
+/** What was just done, with a way back (`id` tells one from the next). */
+interface Undo {
+  id: number;
+  message: string;
+  run: () => void;
+}
 
 export function App() {
   const [meal, dispatch] = useReducer(mealReducer, null, () => loadMeal(localStorage) ?? EMPTY_MEAL);
@@ -23,11 +31,15 @@ export function App() {
   const { run, start } = useBalance(meal, settings);
   const summary = useMemo(() => summarize(meal), [meal]);
   const [adding, setAdding] = useState(false);
-  const [goalsOpen, setGoalsOpen] = useState(false);
-  const [mealsOpen, setMealsOpen] = useState(false);
+  const goals = usePanel();
+  const meals = usePanel();
   const [savedVersion, setSavedVersion] = useState(0);
-  const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(null);
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const undoCount = useRef(0);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const balanceButton = useRef<HTMLButtonElement>(null);
   const update = useSyncExternalStore(newVersion.subscribe, newVersion.get);
+  const running = run?.running === true;
 
   useEffect(() => saveMeal(localStorage, meal), [meal]);
   useEffect(() => saveSettings(localStorage, settings), [settings]);
@@ -36,11 +48,20 @@ export function App() {
     setUndo(null);
     dispatch(action);
   };
+  const offerUndo = (message: string, back: () => void) => setUndo({ id: ++undoCount.current, message, run: back });
   /** Change the meal with a way back to how it was. */
   const undoable = (message: string, action: MealAction) => {
     const before = meal;
-    setUndo({ message, run: () => dispatch({ type: "load", meal: before }) });
+    offerUndo(message, () => dispatch({ type: "load", meal: before }));
     dispatch(action);
+  };
+  const runUndo = (done: Undo) => {
+    flushSync(() => {
+      done.run();
+      setUndo(null);
+    });
+    // The undo message, which had the focus, is gone: the focus goes to the button before it.
+    if (focusLost()) (balanceButton.current?.disabled ? addButton.current : balanceButton.current)?.focus();
   };
   const use = (suggestion: Suggestion) => {
     if (run !== null) undoable("Amounts updated.", { type: "apply", amounts: suggestionAmounts(run.ids, suggestion) });
@@ -52,10 +73,10 @@ export function App() {
       <header className="app-header">
         <h1>{APP_NAME}</h1>
         <div className="header-actions">
-          <button type="button" className="secondary" aria-expanded={mealsOpen} onClick={() => setMealsOpen(!mealsOpen)}>
+          <button type="button" className="secondary" aria-expanded={meals.open} onClick={meals.toggle}>
             Meals
           </button>
-          <button type="button" className="secondary" aria-expanded={goalsOpen} onClick={() => setGoalsOpen(!goalsOpen)}>
+          <button type="button" className="secondary" aria-expanded={goals.open} onClick={goals.toggle}>
             Goals
           </button>
         </div>
@@ -69,35 +90,32 @@ export function App() {
             </button>
           </div>
         )}
-        {mealsOpen && (
+        {meals.open && (
           <MealsPanel
             meal={meal}
             version={savedVersion}
             onSaved={(saved) => change({ type: "name", name: saved.name })}
             onOpen={(saved) => {
               undoable(`Opened "${saved.name}".`, { type: "load", meal: saved.meal });
-              setMealsOpen(false);
+              meals.close();
             }}
             onDeleted={(saved) =>
-              setUndo({
-                message: `Deleted "${saved.name}".`,
-                run: () => {
-                  restoreSavedMeal(localStorage, saved);
-                  setSavedVersion((version) => version + 1);
-                },
+              offerUndo(`Deleted "${saved.name}".`, () => {
+                restoreSavedMeal(localStorage, saved);
+                setSavedVersion((version) => version + 1);
               })
             }
-            onClose={() => setMealsOpen(false)}
+            onClose={meals.close}
           />
         )}
-        <RatioGauge summary={summary} goals={meal.goals} onEditGoals={() => setGoalsOpen(true)} />
-        {goalsOpen && (
+        <RatioGauge summary={summary} goals={meal.goals} onEditGoals={goals.show} />
+        {goals.open && (
           <GoalsPanel
             goals={meal.goals}
             settings={settings}
-            onChange={(goals) => change({ type: "goals", goals })}
+            onChange={(changes) => change({ type: "goals", goals: changes })}
             onSettings={(changes: Partial<Settings>) => setSettings((current) => ({ ...current, ...changes }))}
-            onClose={() => setGoalsOpen(false)}
+            onClose={goals.close}
           >
             <OfflineProducts food={food} />
           </GoalsPanel>
@@ -124,33 +142,28 @@ export function App() {
               ))}
             </ul>
           )}
-          <button type="button" className="secondary wide" onClick={() => setAdding(true)}>
+          <button ref={addButton} type="button" className="secondary wide" onClick={() => setAdding(true)}>
             Add an ingredient
           </button>
         </section>
         <button
+          ref={balanceButton}
           type="button"
           className="primary wide balance"
-          disabled={meal.ingredients.length === 0 || run?.running === true}
-          onClick={start}
+          disabled={meal.ingredients.length === 0}
+          // Not disabled while it runs, which would take the focus away from it.
+          aria-disabled={running || undefined}
+          onClick={() => !running && start()}
         >
           Balance
         </button>
-        {undo !== null && (
-          <div className="undo" role="status">
-            <span>{undo.message}</span>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                undo.run();
-                setUndo(null);
-              }}
-            >
-              Undo
-            </button>
-          </div>
-        )}
+        {/* Kept on the page, so that screen readers read out each message put in it. */}
+        <div role="status">
+          {undo !== null && <UndoMessage key={undo.id} message={undo.message} onUndo={() => runUndo(undo)} />}
+        </div>
+        <p className="visually-hidden balance-news" role="status">
+          {balanceNews(run)}
+        </p>
         {run !== null && <Suggestions run={run} meal={meal} kitchenMeasures={settings.kitchenMeasures} onUse={use} />}
       </main>
       <footer className="app-footer">
@@ -182,5 +195,18 @@ export function App() {
         />
       )}
     </>
+  );
+}
+
+/** What was just done, with Undo. It takes the focus if the control that did it is gone (an ingredient's Remove). */
+function UndoMessage({ message, onUndo }: { message: string; onUndo: () => void }) {
+  const ref = useFocusIfLost<HTMLDivElement>();
+  return (
+    <div className="undo" ref={ref} tabIndex={-1}>
+      <span>{message}</span>
+      <button type="button" className="link-button" onClick={onUndo}>
+        Undo
+      </button>
+    </div>
   );
 }

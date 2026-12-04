@@ -8,7 +8,8 @@
  * checks that the app still opens, keeps the meal, balances, searches foods, and finds the
  * product looked up before, and that a product never looked up gets a clear message. Last, it
  * serves the app again to download all products (Goals, "Offline use"), and checks offline
- * that the product never looked up is found, until the products are removed again.
+ * that the product never looked up is found, until the products are removed again. The "Offline
+ * use" section, once they're downloaded, is also checked for accessibility with axe-core.
  *
  * Build the food data and the app first (in app/: npm run build), then run:
  *   node app/scripts/offlineCheck.mjs <output folder> [--browser <path>]
@@ -17,7 +18,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HELPERS, launch } from "./cdp.mjs";
+import { checkAccessibility, describeProblems, HELPERS, launch } from "./cdp.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -207,6 +208,10 @@ try {
   await b.waitFor(`${text(".offline")}.includes("All products with a barcode are on this device")`, "the download", 300000);
   await check("every barcode file is on the device", `${barcodeFilesKept}.then((count) => count === 1000)`);
   await b.shot("offline-downloaded");
+  const axe = await checkAccessibility(b, ".offline");
+  results.push(`${axe.problems.length === 0 ? "PASS" : "FAIL"}  accessibility: all products kept for offline use`
+               + `${axe.problems.length ? `  (${describeProblems(axe.problems)})` : ""}`
+               + `${axe.toCheck.length ? `  [axe couldn't decide, check by eye: ${describeProblems(axe.toCheck)}]` : ""}`);
 
   // Offline again: the product never looked up is found now.
   await stopServing();

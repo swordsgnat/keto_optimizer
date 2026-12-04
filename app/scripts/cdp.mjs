@@ -1,9 +1,11 @@
 /**
  * A small driver for headless Edge (or Chrome) through the DevTools protocol, using Node's
- * built-in WebSocket and fetch, so the browser check needs no extra packages.
+ * built-in WebSocket and fetch, so the browser check needs no extra packages (only axe-core,
+ * for checking accessibility).
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -80,12 +82,60 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     await send("Page.navigate", { url });
     await waitFor("document.readyState === 'complete'", "page load");
   };
+  /** Presses a key on the focused element, as the keyboard does (Enter on a button clicks it). */
+  const press = async (key) => {
+    const [code, text] = { Enter: [13, "\r"], Escape: [27], Tab: [9] }[key];
+    const event = { key, code: key, windowsVirtualKeyCode: code };
+    await send("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...(text === undefined ? {} : { text }) });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  };
   const close = async () => {
     try { await send("Browser.close"); } catch { /* already closing */ }
     ws.close();
     browser.kill();
   };
-  return { send, evaluate, waitFor, shot, navigate, close, logs, on };
+  return { send, evaluate, waitFor, shot, navigate, press, close, logs, on };
+}
+
+/** axe-core (a devDependency), run in the page to check accessibility. */
+const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+/** Rules for WCAG 2.2 levels A and AA, and axe's best practices. */
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+/** The rules that depend on the colors, checked again in dark colors. */
+const COLOR_RULES = ["color-contrast", "link-in-text-block"];
+
+/**
+ * Checks the page as it is now with axe-core: all its rules for WCAG 2.2 A and AA and its best
+ * practices in light colors, then the color rules in dark colors. Returns the `problems` found,
+ * and what axe couldn't decide on its own (`toCheck`, such as contrast over an image), each with
+ * its rule, impact, description and elements, and `dark` for those in dark colors. With
+ * `within` (a selector), only that part of the page is checked.
+ */
+export async function checkAccessibility(b, within) {
+  if (await b.evaluate("typeof axe === 'undefined'")) await b.evaluate(`${AXE}\n;true`);
+  const scheme = (value) => b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+  const context = within === undefined ? "document" : JSON.stringify(within);
+  const run = (runOnly) => b.evaluate(`axe.run(${context}, { runOnly: ${JSON.stringify(runOnly)}, resultTypes: ["violations", "incomplete"] })
+    .then((r) => [r.violations, r.incomplete].map((found) => found.map((v) => ({ rule: v.id, impact: v.impact, help: v.help,
+      nodes: v.nodes.map((n) => ({ target: n.target.join(" "), html: n.html, summary: n.failureSummary })) }))))`);
+  await scheme("light");
+  const [problems, toCheck] = await run({ type: "tag", values: AXE_TAGS });
+  await scheme("dark");
+  try {
+    const inDark = (found) => found.map((item) => ({ ...item, dark: true }));
+    const [darkProblems, darkToCheck] = await run({ type: "rule", values: COLOR_RULES });
+    return { problems: [...problems, ...inDark(darkProblems)], toCheck: [...toCheck, ...inDark(darkToCheck)] };
+  } finally {
+    await scheme("light");
+  }
+}
+
+/** Problems from checkAccessibility in a line: "color-contrast (serious) at .muted, .note; …". */
+export function describeProblems(problems) {
+  return problems.map(({ rule, impact, nodes, dark }) => {
+    const where = nodes.slice(0, 3).map((n) => n.target).join(", ") + (nodes.length > 3 ? ` and ${nodes.length - 3} more` : "");
+    return `${dark ? "dark colors: " : ""}${rule} (${impact}) at ${where}`;
+  }).join("; ");
 }
 
 // Page helpers: find by text, click, and type into React-controlled inputs.

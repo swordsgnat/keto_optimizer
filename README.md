@@ -35,7 +35,7 @@ Written and owned by Tanner Lindsay and Nathaniel Cope.
 | `app/src/balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so solving never freezes the screen. |
 | `app/src/scanner.ts` | Camera scanning: the browser's own barcode reader where it has one, or zxing-cpp in WebAssembly, bundled with the app. |
 | `app/sw/sw.js`, `app/scripts/serviceWorkerPlugin.ts`, `app/src/serviceWorker.ts`, `app/src/offlineProducts.ts` | The service worker, which keeps the app and its food data on the device so that it can be installed and works offline; the build step that lists the app's files in it; the page's side, which starts it and offers new versions; and downloading every product for offline use. |
-| `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step. |
+| `app/scripts/browserCheck.mjs`, `app/scripts/cdp.mjs` | An end-to-end check of the meal builder in headless Edge, with a screenshot of each step, an accessibility check of each main screen (axe-core), and checks of keyboard use. |
 | `app/scripts/offlineCheck.mjs` | Checks in headless Edge that the browser can install the built app, that it switches to new versions, that it opens and works with the network off, and that downloading all products makes any barcode work offline. |
 | `Optimizers/keto_calculator_2p1.py` | The previous optimizer (version 2.1). Describes foods, ingredients and meals, and solves for ingredient amounts with [CVXOPT](https://cvxopt.org/). Run it directly to optimize an example meal. |
 | `Optimizers/keto_calculator.py`, `Optimizers/keto_calculator_2p0.py` | Version 2.0, the first version based on optimization. |
@@ -93,7 +93,7 @@ npm run dev:phone                 # the same over https on the local network, fo
 npm run build && npm run preview  # the built app: http://localhost:4173
 ```
 
-With the built app being served, `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder>` runs through the main uses in headless Edge and saves a screenshot of each step (it answers Open Food Facts requests itself, so nothing is sent; add `--off` to include a real Open Food Facts lookup).
+With the built app being served, `node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder>` runs through the main uses in headless Edge and saves a screenshot of each step (it answers Open Food Facts requests itself, so nothing is sent; add `--off` to include a real Open Food Facts lookup). It also checks each main screen with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 levels A and AA and axe's best practices, in light and dark colors (what axe found goes to `accessibility.json` in the output folder), and checks with the keyboard that the focus goes on to the next step when what had it closes or goes away. Automated checks find only some accessibility problems; testing with screen readers and with people is still to come.
 
 The built app can be installed from the browser ("Install app", or "Add to Home Screen" on a phone) and works offline. The first visit keeps the app and the foods without barcodes on the device (about 7 MB). Branded products are split into 1,000 files of about 57 KB each, and each file is kept once a barcode in it has been looked up, so products looked up before are found offline. Looking up a new barcode, or anything on Open Food Facts, needs a connection; offline, the app says so and offers to enter the product from its label. For shopping without signal, Goals has "Offline use": "Download all products" keeps every barcode file on the device (57 MB; only when asked), with a way to stop, update to newer data, or remove them again. Only the built app has the service worker that does this, not `npm run dev`. `node app/scripts/offlineCheck.mjs <output folder>` checks that the browser can install it, that it switches to new versions, that it works with the network off, and that after downloading all products a barcode never looked up is found offline (it serves `app/dist` itself).
 
@@ -161,7 +161,7 @@ python -m unittest discover -s Food_Data
 The web app runs in a browser, scans barcodes with the camera, saves meals, and can be installed and used offline (see "Running the web app"). Still to come:
 
 - Day plans, kept out of the way until needed.
-- Polish, accessibility checks, testing with users, and a public release.
+- Polish, testing with screen readers and with users, and a public release.
 
 ## Data sources
 

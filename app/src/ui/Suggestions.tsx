@@ -13,18 +13,34 @@ interface Props {
   onUse: (suggestion: Suggestion) => void;
 }
 
-/** Balance's answer: suggestions to choose from, or why the meal can't reach its goals. */
+/** The message when the meal is balanced already. */
+const BALANCED = "Already balanced: the ratio is within 0.05 of your goal.";
+
+/**
+ * Balance's answer in a sentence, for screen readers ("" without a run): the page says it in a
+ * status message that stays on the page, as the answer itself replaces "Balancing…".
+ */
+export function balanceNews(run: BalanceRun | null): string {
+  if (run === null) return "";
+  if (run.running) return "Balancing…";
+  if (run.error !== null || run.result === null) return "Balance didn't work.";
+  const result = run.result;
+  if (result.status === "balanced") return BALANCED;
+  if (result.status !== "ok" || result.problem !== null) {
+    return explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio).headline;
+  }
+  const count = result.suggestions.length;
+  return count === 1 ? "One suggestion, below." : `${count} suggestions, below.`;
+}
+
+/** Balance's answer: suggestions to choose from, or why the meal can't reach its goals (announced by balanceNews). */
 export function Suggestions({ run, meal, kitchenMeasures, onUse }: Props) {
   if (run.running) {
-    return (
-      <p className="busy" role="status">
-        Balancing…
-      </p>
-    );
+    return <p className="busy">Balancing…</p>;
   }
   if (run.error !== null || run.result === null) {
     return (
-      <div className="card problem" role="alert">
+      <div className="card problem">
         <h2>Balance didn't work.</h2>
         <p>{run.error ?? "No answer came back."} Try again, or reload the page.</p>
       </div>
@@ -33,15 +49,13 @@ export function Suggestions({ run, meal, kitchenMeasures, onUse }: Props) {
   const result = run.result;
   if (result.status === "balanced") {
     return (
-      <p className="card done" role="status">
-        Already balanced: the ratio is within 0.05 of your goal.
-      </p>
+      <p className="card done">{BALANCED}</p>
     );
   }
   if (result.status !== "ok" || result.problem !== null) {
     const explanation = explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio);
     return (
-      <div className="card problem" role="alert">
+      <div className="card problem">
         <h2>{explanation.headline}</h2>
         <p>{explanation.advice}</p>
         {explanation.details.length > 0 && (

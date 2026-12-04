@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { GenericFood, Per100 } from "../foodData";
 import { formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
 import { householdAmount } from "../household";
@@ -27,6 +28,12 @@ interface Props {
 export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange }: Props) {
   const [open, setOpen] = useState(false);
   const [matching, setMatching] = useState(false);
+  const findMatch = useRef<HTMLButtonElement>(null);
+  /** Closes the search for a more precise match; the focus goes back to the link that opened it. */
+  const stopMatching = () => {
+    flushSync(() => setMatching(false));
+    findMatch.current?.focus();
+  };
   const update = (changes: Extract<MealAction, { type: "update" }>["changes"]) =>
     onChange({ type: "update", id: item.id, changes });
   const share = contribution(item, netCarbs);
@@ -83,14 +90,14 @@ export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange
           {canMatchPrecisely(item) && !matching && (
             <>
               {" "}
-              <button type="button" className="link-button" onClick={() => setMatching(true)}>
+              <button ref={findMatch} type="button" className="link-button" onClick={() => setMatching(true)}>
                 Find a more precise match
               </button>
             </>
           )}
         </p>
       )}
-      {matching && <PreciseMatch item={item} food={food} onUse={useLabValues} onClose={() => setMatching(false)} />}
+      {matching && <PreciseMatch item={item} food={food} onUse={useLabValues} onClose={stopMatching} />}
       <button type="button" className="link-button" aria-expanded={open} aria-controls={optionsId} onClick={() => setOpen(!open)}>
         {open ? "Fewer options" : "Options"}
       </button>
