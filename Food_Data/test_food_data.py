@@ -236,6 +236,19 @@ class BuildTests(unittest.TestCase):
                                   "updatedYear": 2024, "precise": None})
         self.assertEqual(stats["kept, per 100 ml"], 1)
 
+    def test_new_zealand_carbs_get_their_fiber_back(self):
+        nz_code, nz_code_2 = (code + fd.gtin_check_digit(code) for code in ("941576700001", "940054700001"))
+        oats = dict(fat=6.75, protein=14, carbs=54.2, fiber=12, kcal=361)   # Harraways Wholegrain Oats, per 100 g
+        nz, nz_no_fiber = branded(nz_code, fdc_id=2, **oats), branded(nz_code_2, fdc_id=3, **{**oats, "fiber": None})
+        for food in (nz, nz_no_fiber):
+            food["marketCountry"] = "New Zealand"
+        us = branded("036000291452", fdc_id=1, **oats)
+        us["marketCountry"] = "United States"
+        barcodes, stats = self.build([us, nz, nz_no_fiber])
+        carbs = lambda code: dict(zip(fd.BRANDED_FIELDS, barcodes[fd.barcode_keys(code)[0]]))["carbs"]
+        self.assertEqual([carbs("036000291452"), carbs(nz_code), carbs(nz_code_2)], [54.2, 66.2, 54.2])
+        self.assertEqual(stats["kept, New Zealand label: fiber added to carbs"], 1)
+
     def test_updated_year_falls_back_to_other_dates(self):
         self.assertEqual(fd.updated_year({"modifiedDate": "4/27/2018", "publicationDate": "3/19/2021"}), 2018)
         self.assertEqual(fd.updated_year({"availableDate": "", "publicationDate": "2021-03-19"}), 2021)

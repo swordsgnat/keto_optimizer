@@ -122,7 +122,7 @@ It takes about half a minute, uses the newest download in each folder, writes ab
 - `generic.json`: foods without barcodes (SR Legacy, Foundation Foods and FNDDS), with household portions such as "1 cup".
 - `barcodes/000.json` to `barcodes/999.json`: branded products keyed by their 14-digit barcode, split by three of its digits so the app downloads only one small file per scan.
 
-Values are per 100 g, except branded products measured in millilitres, which USDA gives per 100 ml; each product records which. Products with invalid barcodes, missing values that can't be worked out, or impossible values (such as more than 100 g of nutrients in 100 g of food) are left out. A missing macro is filled in as 0 only when the calories already account for everything else, such as an oil that lists only its fat.
+Values are per 100 g, except branded products measured in millilitres, which USDA gives per 100 ml; each product records which. Products with invalid barcodes, missing values that can't be worked out, or impossible values (such as more than 100 g of nutrients in 100 g of food) are left out. A missing macro is filled in as 0 only when the calories already account for everything else, such as an oil that lists only its fat. New Zealand products (about 1,100) give carbohydrate without fiber, as New Zealand labels do, so the build adds their fiber back: carbs then mean total carbs, as on US labels.
 
 To check a product against its package:
 
@@ -154,6 +154,7 @@ python -m unittest discover -s Food_Data
 - Branded data comes from manufacturers' labels, so per-serving values can differ slightly from the package where the label rounds.
 - Labels change, and USDA's copy can be years old or simply wrong; each product records the year its data was last updated. In a check of 25 kitchen products against their packages, USDA had 19, and 3 of those didn't match: two old labels, and a 2026 record whose values were for a larger serving than the one it lists.
 - Labels show anything under 0.5 g per serving as 0 g, so a product with a tiny serving (such as lemon juice by the teaspoon) can list zeros for amounts that add up in larger portions. For about 3,800 products of common foods (heavy cream, eggs, bacon, butter, mayonnaise, lemon and lime juice, mustard and cooking spray), the build replaces those zeros with USDA's lab-measured values for the same food, as long as they agree with the label; each such product records where the values came from. Other products keep their label zeros, and the app offers to fill them in from a lab-measured food the user picks, under the same rule.
+- New Zealand products that don't list fiber (757) keep the label's carbohydrate, which leaves fiber out: their net carbs are right, but their total carbs are low.
 - The older SQLite export treats every value as per 100 g, so for products measured in millilitres (about 13% of branded foods) its values are really per millilitre.
 
 ## Plans

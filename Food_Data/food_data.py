@@ -160,6 +160,23 @@ def clean_fiber(values):
     return False
 
 
+def add_back_nz_fiber(values, food):
+    """
+    New Zealand labels give carbohydrate without fiber (FSANZ's "available carbohydrate"),
+    where US labels' total carbohydrate includes it, and USDA's New Zealand records keep the
+    label's number. Checked against US products (2026-12-04): their calories fit fiber counted
+    on its own, 9% of those listing fiber have more fiber than carbs (0.3% of US records), and
+    their oats and bran flakes match US ones only with the fiber added. So fiber is added back:
+    carbs are then total carbs, as everywhere else, and net carbs don't take it off twice. (The
+    few that print carbs the US way then get net carbs that are too high: the safe side.)
+    True if added.
+    """
+    if food.get("marketCountry") != "New Zealand" or values["carbs"] is None or values["fiber"] is None:
+        return False
+    values["carbs"] += values["fiber"]
+    return True
+
+
 def energy_mismatch(values):
     """True when reported energy is far from the 4-4-9 estimate, beyond what label rounding explains."""
     estimate = 9 * values["fat"] + 4 * (values["protein"] + values["carbs"])
@@ -466,6 +483,7 @@ def branded_record(food, stats, examples, lab_foods=None):
     unit = str(food.get("servingSizeUnit") or "").strip().lower()
     basis = basis_of(unit)
     values = extract_nutrients(food.get("foodNutrients"))
+    fiber_added = add_back_nz_fiber(values, food)
     problem, repairs = check_values(values, basis)
     if problem:
         stats[f"skipped: {problem}"] += 1
@@ -474,6 +492,8 @@ def branded_record(food, stats, examples, lab_foods=None):
         return None
 
     stats[f"kept, per 100 {basis}"] += 1
+    if fiber_added:
+        stats["kept, New Zealand label: fiber added to carbs"] += 1
     for repair in dict.fromkeys(repairs):
         stats[f"kept, {repair}"] += 1
         if len(examples[repair]) < 3:
