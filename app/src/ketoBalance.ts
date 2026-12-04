@@ -17,6 +17,8 @@ import highsLoader, { type Highs, type InitOptions, type ModelData } from "highs
 export const INF = Infinity;
 export const DEFAULT_TOLERANCE = 0.05;      // ratio tolerance after rounding to the scale's step
 export const MIN_PROTEIN_AND_CARBS = 0.1;   // grams; a meal without any has no ratio
+export const CALORIE_RANGE = 0.5;           // suggestions keep calories within this fraction of the meal's
+export const AMOUNT_RANGE = 2.0;            // and each amount between 1/2 and 2 times its own, when they can
 export const FEWEST_MAX_CHANGES = 3;        // beyond this, "fewest changes" isn't few
 /** Cost of adding and of removing, per gram squared, for liked (1), neutral (0) and disliked (-1). */
 export const LIKE_WEIGHTS: ReadonlyMap<number, readonly [number, number]> = new Map([
@@ -45,6 +47,10 @@ export interface MealInput {
   };
   step?: number | null;        // kitchen scale step (e.g. 1 g); null leaves amounts unrounded
   tolerance?: number | null;   // ratio tolerance after rounding (default 0.05)
+  /** Calories kept within this fraction of the meal's (default 0.5), unless goals.limits has kcal; false: off. */
+  calorieRange?: number | false | null;
+  /** Each amount kept between 1/amountRange and amountRange times its own when possible (default 2); false: off. */
+  amountRange?: number | false | null;
 }
 
 export interface IngredientInput {
@@ -81,6 +87,8 @@ export interface Conflict {
   side: Side;
   value: number;
   closest: number | null;   // null: no bound (infinity)
+  /** The calorie range kept by default, not a limit the user set. */
+  default?: true;
 }
 
 export interface BalanceResult {
@@ -234,6 +242,9 @@ export class Meal {
   tolerance: number;
   step: number | null;
   limits = new Map<LimitName, [number | null, number | null]>();
+  /** Whether limits' kcal is the calorie range kept by default. */
+  defaultKcal = false;
+  amountRange: number | null;
   names: string[] = [];
   amount: number[] = [];
   lower: number[] = [];
@@ -276,6 +287,8 @@ export class Meal {
         this.limits.set(name as LimitName, [lower, upper]);
       }
     }
+    const calorieRange = switchable(meal, "calorieRange", CALORIE_RANGE, "calorieRange", 0.0);
+    this.amountRange = switchable(meal, "amountRange", AMOUNT_RANGE, "amountRange", 1.0);
 
     for (const item of ingredients) {
       const given = get(item, "name");
@@ -308,6 +321,12 @@ export class Meal {
     this.n = this.names.length;
     this.fat = this.values.fat;
     this.den = this.values.protein.map((p, i) => p + this.values.carbs[i]);
+    // Calories within the range of the meal's own, as a limit, unless the user set calorie limits
+    const start = pySum(this.values.kcal.map((v, i) => v * this.amount[i]));
+    if (calorieRange !== null && !this.limits.has("kcal") && start > 0) {
+      this.limits.set("kcal", [Math.max(0.0, start * (1 - calorieRange)), start * (1 + calorieRange)]);
+      this.defaultKcal = true;
+    }
   }
 
   changeable(i: number): boolean {
@@ -319,10 +338,19 @@ export class Meal {
     return !this.locked[i] && !(this.lower[i] <= this.amount[i] && this.amount[i] <= this.upper[i]);
   }
 
-  /** Amount limits for ingredient i: its own limits if free, else its current amount. */
-  bounds(i: number, free: ReadonlySet<number>): [number, number] {
-    if (free.has(i)) return [this.lower[i], this.upper[i]];
-    return [this.amount[i], this.amount[i]];
+  /**
+   * Amount limits for ingredient i: its own limits if free, else its current amount. With
+   * `near`, also within the amount range of its current amount (between half and double),
+   * where that agrees with its own limits; an ingredient at 0 has no such range.
+   */
+  bounds(i: number, free: ReadonlySet<number>, near = false): [number, number] {
+    if (!free.has(i)) return [this.amount[i], this.amount[i]];
+    if (near && this.amountRange !== null && this.amount[i] > 0) {
+      const lower = Math.max(this.lower[i], this.amount[i] / this.amountRange);
+      const upper = Math.min(this.upper[i], this.amount[i] * this.amountRange);
+      if (lower <= upper) return [lower, upper];
+    }
+    return [this.lower[i], this.upper[i]];
   }
 
   /** Constraints on the amounts: [lower, upper, coefficient per ingredient]. */
@@ -390,6 +418,14 @@ function optional<T extends number | null>(container: unknown, key: string, fall
   return value === null || value === undefined ? fallback : number(value, what);
 }
 
+/** An optional number of at least `lowest` that false turns off (null). */
+function switchable(container: unknown, key: string, fallback: number, what: string, lowest: number): number | null {
+  if (get(container, key) === false) return null;
+  const value = optional(container, key, fallback, what);
+  if (value < lowest) throw new MealError("bad-value", `${what} must be at least ${lowest}`);
+  return value;
+}
+
 /**
  * Python's sum() of floats, which since Python 3.12 compensates for rounding (Neumaier's
  * algorithm); matching it keeps the port's totals bit for bit the same as the reference's.
@@ -438,14 +474,16 @@ function firstBest(items: readonly number[], score: (item: number) => number, hi
 
 /**
  * Amounts that reach the ratio exactly and meet the limits, changing only the ingredients
- * in `free`, with the smallest weighted sum of squared changes; null if impossible.
- * weights[i] is [cost of adding, cost of removing] per gram squared.
+ * in `free` (within their amount ranges, with `near`), with the smallest weighted sum of
+ * squared changes; null if impossible. weights[i] is [cost of adding, cost of removing]
+ * per gram squared.
  */
-export function closestAmounts(meal: Meal, free: ReadonlySet<number>, weights: readonly (readonly [number, number])[]): number[] | null {
+export function closestAmounts(meal: Meal, free: ReadonlySet<number>, weights: readonly (readonly [number, number])[],
+                               near = false): number[] | null {
   const model = new Model();
   const xs: number[] = [];
   for (let i = 0; i < meal.n; i++) {
-    const [lower, upper] = meal.bounds(i, free);
+    const [lower, upper] = meal.bounds(i, free, near);
     const x = model.addVar(lower, upper);
     if (free.has(i)) {
       const [add, remove] = weights[i];
@@ -467,7 +505,7 @@ export function squaredChange(meal: Meal, amounts: readonly number[]): number {
 }
 
 /** Amounts for the smallest set of ingredients that can reach the goals; null if over the limit. */
-export function fewestChanges(meal: Meal): number[] | null {
+export function fewestChanges(meal: Meal, near = false): number[] | null {
   const must = range(meal.n).filter((i) => meal.mustChange(i));
   const optional = range(meal.n).filter((i) => meal.changeable(i) && !meal.mustChange(i));
   const neutral = range(meal.n).map(() => LIKE_WEIGHTS.get(0)!);
@@ -476,7 +514,7 @@ export function fewestChanges(meal: Meal): number[] | null {
     for (const subset of combinations(optional, size)) {   // in a fixed order, for ties
       const free = new Set([...must, ...subset]);
       if (free.size === 0) continue;
-      const amounts = closestAmounts(meal, free, neutral);
+      const amounts = closestAmounts(meal, free, neutral, near);
       if (amounts !== null) {
         const cost = squaredChange(meal, amounts);
         if (best === null || cost < best[0] - SAME_COST * Math.max(1.0, best[0])) {
@@ -572,7 +610,8 @@ export function ownRatio(meal: Meal, i: number): number | null {
 /**
  * Why no amounts reach the goals, as a code and the numbers to show. For "limits-conflict",
  * `conflicts` lists each limit that the goals could meet without; it is empty when no
- * single limit is to blame (several together, or the locks and ingredient limits).
+ * single limit is to blame (several together, or the locks and ingredient limits). The
+ * calorie range kept by default (not set by the user) is marked "default".
  */
 export function explain(meal: Meal): Problem {
   const reach = ratioRange(meal);
@@ -597,7 +636,9 @@ export function explain(meal: Meal): Problem {
     for (const [side, value] of [["min", lower], ["max", upper]] as const) {
       if (value === null) continue;
       const best = bestValue(meal, name, side, [name, side]);
-      if (best !== null) conflicts.push({ limit: name, side, value, closest: best });
+      if (best !== null) {
+        conflicts.push({ limit: name, side, value, closest: best, ...(name === "kcal" && meal.defaultKcal ? { default: true } : {}) });
+      }
     }
   }
   return { code: "limits-conflict", conflicts };
@@ -669,14 +710,24 @@ export function balance(mealData: MealInput): BalanceResult {
     return { status: "balanced", suggestions: [], problem: null };
   }
 
+  /** Amounts within their ranges if the goals can be reached that way, else without them. */
+  const nearest = (solve: (near: boolean) => number[] | null): number[] | null => {
+    for (const near of meal.amountRange !== null ? [true, false] : [false]) {
+      const amounts = solve(near);
+      if (amounts !== null) return amounts;
+    }
+    return null;
+  };
+
   const everything = new Set(range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i)));
+  const neutral = range(meal.n).map(() => LIKE_WEIGHTS.get(0)!);
   const candidates: [Strategy, number[] | null][] = [
-    ["fewest", fewestChanges(meal)],
-    ["spread", closestAmounts(meal, everything, range(meal.n).map(() => LIKE_WEIGHTS.get(0)!))],
+    ["fewest", nearest((near) => fewestChanges(meal, near))],
+    ["spread", nearest((near) => closestAmounts(meal, everything, neutral, near))],
   ];
   if (meal.like.some((like) => like !== 0)) {
     const weights = meal.like.map((like) => LIKE_WEIGHTS.get(like)!);
-    candidates.push(["favorites", closestAmounts(meal, everything, weights)]);
+    candidates.push(["favorites", nearest((near) => closestAmounts(meal, everything, weights, near))]);
   }
 
   const suggestions: Suggestion[] = [];

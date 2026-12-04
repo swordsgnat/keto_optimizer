@@ -3,7 +3,7 @@
  * keto_balance.explain for the codes and their numbers), and what each suggestion does.
  */
 
-import { DEFAULT_TOLERANCE, type Conflict, type LimitName, type Problem, type Strategy, type Suggestion } from "./ketoBalance";
+import { CALORIE_RANGE, DEFAULT_TOLERANCE, type Conflict, type LimitName, type Problem, type Strategy, type Suggestion } from "./ketoBalance";
 import { formatGrams, formatKcal, formatRatio } from "./format";
 
 export interface Explanation {
@@ -24,8 +24,14 @@ function limitAmount(name: LimitName, value: number): string {
   return name === "kcal" ? `${formatKcal(value)} kcal` : `${formatGrams(value)} g`;
 }
 
+/** The calorie range Balance keeps unless the user sets calorie limits (see keto_balance's CALORIE_RANGE). */
+export const KEPT_CALORIES = `within ${CALORIE_RANGE * 100}% of what the meal has now`;
+
 function conflictText(conflict: Conflict, target: number | null): string {
-  const limit = `${LIMIT_NAMES[conflict.limit]} ${conflict.side === "min" ? "of at least" : "of at most"} ${limitAmount(conflict.limit, conflict.value)}`;
+  const bound = `${conflict.side === "min" ? "at least" : "at most"} ${limitAmount(conflict.limit, conflict.value)}`;
+  const limit = conflict.default
+    ? `Calories ${KEPT_CALORIES}, so ${bound} (or set your own limits in Goals)`
+    : `${LIMIT_NAMES[conflict.limit]} of ${bound}`;
   const at = target === null ? "" : ` at ${formatRatio(target)}`;
   if (conflict.closest === null) return `${limit}: without it, the meal could reach the goal.`;
   return `${limit}: the closest this meal can come${at} is ${limitAmount(conflict.limit, conflict.closest)}.`;
@@ -93,6 +99,20 @@ export function explainProblem(problem: Problem, goalRatio: number | null = null
           headline: "These goals can't all be met together.",
           advice: "The amounts you're keeping and the limits rule each other out. Let more amounts change, or "
             + "loosen a limit.",
+          details: [],
+        };
+      }
+      if (conflicts.length === 1 && conflicts[0].default) {
+        // the calorie range kept by default: only the meal's kept amounts and their limits can be in its way
+        const [{ side, value, closest }] = conflicts;
+        const reached = closest === null ? null : limitAmount("kcal", closest);
+        return {
+          headline: reached === null ? `Reaching ${target} would change this meal's calories too much.`
+            : side === "max" ? `Reaching ${target} would take this meal to at least ${reached}.`
+            : `Reaching ${target} would take this meal down to ${reached} or less.`,
+          advice: `Balance keeps calories ${KEPT_CALORIES}, so ${side === "max" ? "at most" : "at least"} `
+            + `${limitAmount("kcal", value)} here. Let more amounts change or loosen their limits, choose a goal `
+            + "closer to the meal's ratio, or set your own calorie limits in Goals.",
           details: [],
         };
       }

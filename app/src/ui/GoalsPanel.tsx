@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { LimitName } from "../ketoBalance";
 import { limitsSet, type Goals, type MealLimits } from "../meal";
+import { KEPT_CALORIES } from "../explain";
 import { joinWords } from "../sources";
 import { NumberField } from "./NumberField";
 
@@ -72,7 +73,10 @@ export function GoalsPanel({ goals, onChange, onClose }: Props) {
       {showLimits ? (
         <fieldset className="field meal-limits">
           <legend>Limits for this meal (optional)</legend>
-          <p className="muted">Balance keeps the whole meal within these too. Leave a box empty for no limit.</p>
+          <p className="muted">
+            Balance keeps the whole meal within these too. Leave a box empty for no limit. Without calorie limits, it keeps
+            calories {KEPT_CALORIES}.
+          </p>
           <table>
             <thead>
               <tr>

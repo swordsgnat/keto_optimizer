@@ -56,6 +56,10 @@ def random_meals(count, seed):
             meal["goals"]["limits"] = {rng.choice(kb.LIMITS): [low, rng.choice([None, (low or 0) + rng.randint(5, 900)])]}
         if rng.random() < 0.15:
             meal["tolerance"] = rng.choice([0.01, 0.1, 0.2])
+        if rng.random() < 0.2:
+            meal["calorieRange"] = rng.choice([False, 0.1, 0.25, 1, round(rng.uniform(0, 2), 2)])
+        if rng.random() < 0.2:
+            meal["amountRange"] = rng.choice([False, 1, 1.5, 3, round(rng.uniform(1, 5), 2)])
         yield {"name": f"random meal {number} (seed {seed})", "meal": meal, "expected": kb.balance(meal)}
 
 

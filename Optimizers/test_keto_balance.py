@@ -14,10 +14,13 @@ PROTEIN = {"fat": 0, "protein": 100, "carbs": 0}   # pure protein, so the arithm
 FAT = {"fat": 100, "protein": 0, "carbs": 0}       # pure fat
 
 
-def two_foods(protein=10, fat=5, ratio=2, step=None, protein_options=None, fat_options=None, limits=None):
+def two_foods(protein=10, fat=5, ratio=2, step=None, protein_options=None, fat_options=None, limits=None,
+              calories=False, amounts=False):
+    """Pure protein and pure fat; without the calorie and amount ranges unless asked (None: the defaults)."""
     return {"ingredients": [{"name": "P", "per100": PROTEIN, "amount": protein, **(protein_options or {})},
                             {"name": "F", "per100": FAT, "amount": fat, **(fat_options or {})}],
-            "goals": {"ratio": ratio, **({"limits": limits} if limits else {})}, "step": step}
+            "goals": {"ratio": ratio, **({"limits": limits} if limits else {})}, "step": step,
+            "calorieRange": calories, "amountRange": amounts}
 
 
 def by_strategy(result):
@@ -56,7 +59,7 @@ class BalanceTests(unittest.TestCase):
         meal = {"ingredients": [{"name": "P1", "per100": PROTEIN, "amount": 10},
                                 {"name": "P2", "per100": PROTEIN, "amount": 10},
                                 {"name": "F", "per100": FAT, "amount": 5, "locked": True}],
-                "goals": {"ratio": 5 / 13}, "step": 1, "tolerance": 0.01}
+                "goals": {"ratio": 5 / 13}, "step": 1, "tolerance": 0.01, "amountRange": False}
         result = by_strategy(kb.balance(meal))
         # cutting either protein alone costs the same: the first is kept
         self.assertEqual(result["fewest"]["amounts"], [3, 10, 5])
@@ -114,6 +117,58 @@ class BalanceTests(unittest.TestCase):
         conflict = problem["conflicts"][0]
         self.assertEqual((conflict["limit"], conflict["side"], conflict["value"]), ("kcal", "max", 200))
         self.assertAlmostEqual(conflict["closest"], 220)
+
+    def test_amounts_stay_between_half_and_double_when_they_can(self):
+        # fat = 3 * protein from (10, 10): alone, protein would go to 3.3 or fat to 30; within
+        # [5, 20] both change, to the closest point (5, 15), so both strategies agree
+        result = kb.balance(two_foods(10, 10, ratio=3, amounts=None))
+        self.assertEqual([s["strategy"] for s in result["suggestions"]], ["fewest"])
+        self.assertAmounts(result["suggestions"][0]["exact"], [5, 15])
+        loose = by_strategy(kb.balance(two_foods(10, 10, ratio=3)))
+        self.assertAmounts(loose["fewest"]["exact"], [10 / 3, 10])
+        self.assertAmounts(loose["spread"]["exact"], [4, 12])
+
+    def test_amounts_leave_the_range_when_the_goal_needs_it(self):
+        # 10:1 needs fat at 10 times protein: impossible within [5, 20] each
+        spread = by_strategy(kb.balance(two_foods(10, 10, ratio=10, amounts=None)))["spread"]
+        self.assertAmounts(spread["exact"], [220 / 202, 2200 / 202])
+
+    def test_an_ingredient_at_zero_has_no_amount_range(self):
+        # fat from 0 to 20 alone; spread keeps protein at least 5 (from 10), so fat is 10
+        result = by_strategy(kb.balance(two_foods(10, 0, amounts=None)))
+        self.assertAmounts(result["fewest"]["exact"], [10, 20])
+        self.assertAmounts(result["spread"]["exact"], [5, 10])
+
+    def test_calories_stay_within_half_of_the_meals(self):
+        # (10, 1) is 49 kcal, so 24.5 to 73.5: fewest changes can't cut protein alone (to 1/3 g,
+        # 10 kcal) or add fat alone (to 30 g, 310 kcal), so it changes both, as spread does
+        result = kb.balance(two_foods(10, 1, ratio=3, calories=None))
+        self.assertEqual([s["strategy"] for s in result["suggestions"]], ["fewest"])
+        self.assertAmounts(result["suggestions"][0]["exact"], [1.3, 3.9])
+        self.assertEqual(kb.Meal(two_foods(10, 1, calories=None)).limits, {"kcal": (24.5, 73.5)})
+
+    def test_calories_out_of_range_explained(self):
+        # with protein locked at 10 g, 3:1 needs 30 g fat: 310 kcal, over the range's 73.5
+        result = kb.balance(two_foods(10, 1, ratio=3, protein_options={"locked": True}, calories=None))
+        self.assertEqual(result["status"], "unreachable")
+        self.assertEqual(result["problem"], {"code": "limits-conflict", "conflicts": [
+            {"limit": "kcal", "side": "max", "value": 73.5, "closest": 310.0, "default": True}]})
+        # the user's own calorie limits replace the range; so does turning it off
+        for meal in (two_foods(10, 1, ratio=3, protein_options={"locked": True}, limits={"kcal": [None, 400]},
+                               calories=None),
+                     two_foods(10, 1, ratio=3, protein_options={"locked": True})):
+            result = kb.balance(meal)
+            self.assertEqual(result["status"], "ok")
+            self.assertAmounts(result["suggestions"][0]["exact"], [10, 30])
+
+    def test_range_options(self):
+        self.assertEqual((kb.Meal(two_foods(calories=None)).limits["kcal"], kb.Meal(two_foods(amounts=None)).amount_range),
+                         ((42.5, 127.5), 2.0))
+        self.assertEqual(kb.Meal(two_foods(calories=0.2, amounts=3)).amount_range, 3.0)
+        self.assertEqual(kb.Meal(two_foods(10, 0, calories=0.2)).limits["kcal"], (32.0, 48.0))
+        self.assertEqual(kb.Meal(two_foods(0, 0, calories=None)).limits, {})   # nothing to keep near
+        for meal in (two_foods(calories=-0.1), two_foods(amounts=0.5), two_foods(calories=True)):
+            self.assertEqual(kb.balance(meal)["status"], "invalid", meal)
 
     def test_ratio_range(self):
         meal = kb.Meal(two_foods())

@@ -16,6 +16,11 @@ ingredients in proportion to how much each one moves the ratio. Strategies:
   favorites  like spread, but liked ingredients are cheaper to increase and dearer to
              reduce (disliked ones the opposite); offered only when something is liked
              or disliked
+Every suggestion keeps the meal's calories within half of where they started (unless the
+user set calorie limits, which replace that range), and keeps each amount between half and
+double what it was, unless the goals can't be reached that way. When the calories can't be
+kept within the range, there is no suggestion, and the explanation says how many calories
+the goal needs.
 Amounts are then rounded to the kitchen scale's step (e.g. 1 g) with the ratio kept
 within a tolerance, by a small integer program.
 
@@ -24,10 +29,11 @@ Meals are plain dicts (the JSON format of test_vectors/meals.json):
                     "per100": {"fat": 81.1, "protein": 0.85, "carbs": 0.06, "fiber": 0, "kcal": 717},
                     "amount": 10, "min": 0, "max": None, "locked": False, "like": 0}, ...],
    "goals": {"ratio": 3, "netCarbs": True, "limits": {"kcal": [None, 800]}},
-   "step": 1, "tolerance": 0.05}
+   "step": 1, "tolerance": 0.05, "calorieRange": 0.5, "amountRange": 2}
 Values are per 100 g (or 100 ml; amounts are then in ml). Only "goals.ratio" and each
 ingredient's "amount" and "per100" fat, protein and carbs are required; anything else
 that is missing or null takes its default. "carbs" is total carbohydrate, as on US labels.
+"calorieRange" and "amountRange" can be turned off with false.
 
 Requires highspy (pip install highspy): HiGHS, the solver the web app runs as WebAssembly.
 """
@@ -42,6 +48,8 @@ import highspy
 INF = math.inf
 DEFAULT_TOLERANCE = 0.05       # ratio tolerance after rounding to the scale's step
 MIN_PROTEIN_AND_CARBS = 0.1    # grams; a meal without any has no ratio
+CALORIE_RANGE = 0.5            # suggestions keep calories within this fraction of the meal's
+AMOUNT_RANGE = 2.0             # and each amount between 1/2 and 2 times its own, when they can
 FEWEST_MAX_CHANGES = 3         # beyond this, "fewest changes" isn't few
 LIKE_WEIGHTS = {1: (0.25, 4.0), 0: (1.0, 1.0), -1: (4.0, 0.25)}   # cost of adding, of removing
 LIMITS = ("kcal", "fat", "protein", "carbs")
@@ -167,6 +175,8 @@ class Meal:
                 raise MealError("bad-value", f"{name} limits are reversed")
             if lower is not None or upper is not None:
                 self.limits[name] = (lower, upper)
+        calorie_range = _switchable(meal, "calorieRange", CALORIE_RANGE, "calorieRange", 0.0)
+        self.amount_range = _switchable(meal, "amountRange", AMOUNT_RANGE, "amountRange", 1.0)
 
         self.names, self.amount, self.lower, self.upper, self.locked, self.like = [], [], [], [], [], []
         self.values = {name: [] for name in LIMITS}
@@ -197,6 +207,12 @@ class Meal:
         self.n = len(self.names)
         self.fat = self.values["fat"]
         self.den = [p + c for p, c in zip(self.values["protein"], self.values["carbs"])]
+        # Calories within the range of the meal's own, as a limit, unless the user set calorie limits
+        self.default_kcal = False
+        start = sum(v * a for v, a in zip(self.values["kcal"], self.amount))
+        if calorie_range is not None and "kcal" not in self.limits and start > 0:
+            self.limits["kcal"] = (max(0.0, start * (1 - calorie_range)), start * (1 + calorie_range))
+            self.default_kcal = True
 
     def changeable(self, i):
         return not self.locked[i] and self.lower[i] < self.upper[i]
@@ -205,11 +221,20 @@ class Meal:
         """An unlocked ingredient whose current amount is outside its limits."""
         return not self.locked[i] and not self.lower[i] <= self.amount[i] <= self.upper[i]
 
-    def bounds(self, i, free):
-        """Amount limits for ingredient i: its own limits if free, else its current amount."""
-        if i in free:
-            return self.lower[i], self.upper[i]
-        return self.amount[i], self.amount[i]
+    def bounds(self, i, free, near=False):
+        """
+        Amount limits for ingredient i: its own limits if free, else its current amount. With
+        `near`, also within the amount range of its current amount (between half and double),
+        where that agrees with its own limits; an ingredient at 0 has no such range.
+        """
+        if i not in free:
+            return self.amount[i], self.amount[i]
+        if near and self.amount_range is not None and self.amount[i] > 0:
+            lower = max(self.lower[i], self.amount[i] / self.amount_range)
+            upper = min(self.upper[i], self.amount[i] * self.amount_range)
+            if lower <= upper:
+                return lower, upper
+        return self.lower[i], self.upper[i]
 
     def rows(self, ratio_low, ratio_high, skip=None):
         """Constraints on the amounts: (lower, upper, coefficient per ingredient)."""
@@ -259,18 +284,29 @@ def _optional(container, key, default, what):
     return default if value is None else _number(value, what)
 
 
+def _switchable(container, key, default, what, lowest):
+    """An optional number of at least `lowest` that False turns off (None)."""
+    if container.get(key) is False:
+        return None
+    value = _optional(container, key, default, what)
+    if value < lowest:
+        raise MealError("bad-value", f"{what} must be at least {lowest:g}")
+    return value
+
+
 # ----------------------------------------------------------------------------- solving
 
-def closest_amounts(meal, free, weights):
+def closest_amounts(meal, free, weights, near=False):
     """
     Amounts that reach the ratio exactly and meet the limits, changing only the ingredients
-    in `free`, with the smallest weighted sum of squared changes; None if impossible.
-    weights[i] is (cost of adding, cost of removing) per gram squared.
+    in `free` (within their amount ranges, with `near`), with the smallest weighted sum of
+    squared changes; None if impossible. weights[i] is (cost of adding, cost of removing)
+    per gram squared.
     """
     model = Model()
     xs = []
     for i in range(meal.n):
-        lower, upper = meal.bounds(i, free)
+        lower, upper = meal.bounds(i, free, near)
         x = model.add_var(lower, upper)
         if i in free:
             add, remove = weights[i]
@@ -288,7 +324,7 @@ def squared_change(meal, amounts):
     return sum((a - t) ** 2 for a, t in zip(amounts, meal.amount))
 
 
-def fewest_changes(meal):
+def fewest_changes(meal, near=False):
     """Amounts for the smallest set of ingredients that can reach the goals; None if over the limit."""
     must = [i for i in range(meal.n) if meal.must_change(i)]
     optional = [i for i in range(meal.n) if meal.changeable(i) and not meal.must_change(i)]
@@ -299,7 +335,7 @@ def fewest_changes(meal):
             free = set(must) | set(subset)
             if not free:
                 continue
-            amounts = closest_amounts(meal, free, neutral)
+            amounts = closest_amounts(meal, free, neutral, near)
             if amounts is not None:
                 cost = squared_change(meal, amounts)
                 if best is None or cost < best[0] - SAME_COST * max(1.0, best[0]):
@@ -392,7 +428,8 @@ def explain(meal):
     """
     Why no amounts reach the goals, as a code and the numbers to show. For "limits-conflict",
     `conflicts` lists each limit that the goals could meet without; it is empty when no
-    single limit is to blame (several together, or the locks and ingredient limits).
+    single limit is to blame (several together, or the locks and ingredient limits). The
+    calorie range kept by default (not set by the user) is marked "default".
     """
     reach = ratio_range(meal)
     if reach is None:
@@ -418,7 +455,10 @@ def explain(meal):
                 continue
             best = best_value(meal, name, side, skip=(name, side))
             if best is not None:
-                conflicts.append({"limit": name, "side": side, "value": value, "closest": best})
+                conflict = {"limit": name, "side": side, "value": value, "closest": best}
+                if name == "kcal" and meal.default_kcal:
+                    conflict["default"] = True
+                conflicts.append(conflict)
     return {"code": "limits-conflict", "conflicts": conflicts}
 
 
@@ -475,12 +515,21 @@ def balance(meal_data):
     if meal.meets_goals(meal.amount, meal.tolerance):
         return {"status": "balanced", "suggestions": [], "problem": None}
 
+    def nearest(solve):
+        """Amounts within their ranges if the goals can be reached that way, else without them."""
+        for near in ((True, False) if meal.amount_range is not None else (False,)):
+            amounts = solve(near)
+            if amounts is not None:
+                return amounts
+        return None
+
     everything = {i for i in range(meal.n) if meal.changeable(i) or meal.must_change(i)}
-    candidates = [("fewest", fewest_changes(meal)),
-                  ("spread", closest_amounts(meal, everything, [LIKE_WEIGHTS[0]] * meal.n))]
+    neutral = [LIKE_WEIGHTS[0]] * meal.n
+    candidates = [("fewest", nearest(lambda near: fewest_changes(meal, near))),
+                  ("spread", nearest(lambda near: closest_amounts(meal, everything, neutral, near)))]
     if any(meal.like):
         weights = [LIKE_WEIGHTS[like] for like in meal.like]
-        candidates.append(("favorites", closest_amounts(meal, everything, weights)))
+        candidates.append(("favorites", nearest(lambda near: closest_amounts(meal, everything, weights, near))))
 
     suggestions = []
     for strategy, exact in candidates:

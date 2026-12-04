@@ -60,7 +60,9 @@ The web app needs [Node.js](https://nodejs.org/) (the current LTS release); run 
 - **Spread it out:** every unlocked ingredient may change.
 - **Favor what I like:** liked ingredients are cheaper to add and dearer to cut; disliked ones the opposite.
 
-If the meal gives the kitchen scale's step (the app will use 1 g), amounts are then rounded to it while keeping the ratio within ±0.05 (or ±0.1, then ±0.2, when that's impossible). When no amounts work, it says why: no ingredient is fatty (or lean) enough, a lock or limit is in the way, or a calorie or nutrient limit conflicts with the ratio, with the closest value possible. The docstring at the top of the file describes the meal format, and `test_vectors/meals.json` has examples.
+Every suggestion keeps the meal's calories within 50% of what they were (unless the meal has its own calorie limits, which replace that range), so that no suggestion turns a 270 kcal dinner into 1,200 kcal of butter. It also keeps each amount between half and double what it was, when the goal can be reached that way; an ingredient at 0 g isn't held to that. When the calories can't be kept within the range, there's no suggestion, and the explanation says how many calories the goal needs. Both rules can be turned off (`"calorieRange": false`, `"amountRange": false`).
+
+If the meal gives the kitchen scale's step (the app will use 1 g), amounts are then rounded to it while keeping the ratio within ±0.05 (or ±0.1, then ±0.2, when that's impossible). When no amounts work, it says why: no ingredient is fatty (or lean) enough, a lock or limit is in the way, or a calorie or nutrient limit (or the calorie range) conflicts with the ratio, with the closest value possible. The docstring at the top of the file describes the meal format, and `test_vectors/meals.json` has examples.
 
 Its tests include a check against the 2.1 optimizer, which was written separately and uses a different solver: the two must find the same amount when only one ingredient can change, and agree on which meals can reach their ratio at all. To run the tests and rebuild the shared test meals:
 

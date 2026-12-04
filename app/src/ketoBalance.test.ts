@@ -31,13 +31,17 @@ const VECTORS: { cases: Case[] } = JSON.parse(
 const PROTEIN = { fat: 0, protein: 100, carbs: 0 };   // pure protein, so the arithmetic is easy
 const FAT = { fat: 100, protein: 0, carbs: 0 };       // pure fat
 
+/** Pure protein and pure fat; without the calorie and amount ranges unless asked (null: the defaults). */
 function twoFoods({ protein = 10, fat = 5, ratio = 2, step = null as number | null, proteinOptions = {}, fatOptions = {},
-                    limits = undefined as MealInput["goals"]["limits"] } = {}): MealInput {
+                    limits = undefined as MealInput["goals"]["limits"], calories = false as number | false | null,
+                    amounts = false as number | false | null } = {}): MealInput {
   return {
     ingredients: [{ name: "P", per100: PROTEIN, amount: protein, ...proteinOptions },
                   { name: "F", per100: FAT, amount: fat, ...fatOptions }],
     goals: { ratio, ...(limits ? { limits } : {}) },
     step,
+    calorieRange: calories,
+    amountRange: amounts,
   };
 }
 
@@ -130,7 +134,7 @@ describe("balance", () => {
     const meal: MealInput = {
       ingredients: [{ name: "P1", per100: PROTEIN, amount: 10 }, { name: "P2", per100: PROTEIN, amount: 10 },
                     { name: "F", per100: FAT, amount: 5, locked: true }],
-      goals: { ratio: 5 / 13 }, step: 1, tolerance: 0.01,
+      goals: { ratio: 5 / 13 }, step: 1, tolerance: 0.01, amountRange: false,
     };
     const result = byStrategy(balance(meal));
     // cutting either protein alone costs the same: the first is kept
@@ -193,6 +197,67 @@ describe("balance", () => {
     expect(conflicts).toHaveLength(1);
     expect([conflicts[0].limit, conflicts[0].side, conflicts[0].value]).toEqual(["kcal", "max", 200]);
     expect(conflicts[0].closest).toBeCloseTo(220, 7);
+  });
+
+  test("amounts stay between half and double when they can", () => {
+    // fat = 3 * protein from (10, 10): alone, protein would go to 3.3 or fat to 30; within
+    // [5, 20] both change, to the closest point (5, 15), so both strategies agree
+    const result = balance(twoFoods({ protein: 10, fat: 10, ratio: 3, amounts: null }));
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["fewest"]);
+    expectAmounts(result.suggestions[0].exact, [5, 15]);
+    const loose = byStrategy(balance(twoFoods({ protein: 10, fat: 10, ratio: 3 })));
+    expectAmounts(loose.fewest.exact, [10 / 3, 10]);
+    expectAmounts(loose.spread.exact, [4, 12]);
+  });
+
+  test("amounts leave the range when the goal needs it", () => {
+    // 10:1 needs fat at 10 times protein: impossible within [5, 20] each
+    const spread = byStrategy(balance(twoFoods({ protein: 10, fat: 10, ratio: 10, amounts: null }))).spread;
+    expectAmounts(spread.exact, [220 / 202, 2200 / 202]);
+  });
+
+  test("an ingredient at 0 has no amount range", () => {
+    // fat from 0 to 20 alone; spread keeps protein at least 5 (from 10), so fat is 10
+    const result = byStrategy(balance(twoFoods({ protein: 10, fat: 0, amounts: null })));
+    expectAmounts(result.fewest.exact, [10, 20]);
+    expectAmounts(result.spread.exact, [5, 10]);
+  });
+
+  test("calories stay within half of the meal's", () => {
+    // (10, 1) is 49 kcal, so 24.5 to 73.5: fewest changes can't cut protein alone (to 1/3 g,
+    // 10 kcal) or add fat alone (to 30 g, 310 kcal), so it changes both, as spread does
+    const result = balance(twoFoods({ protein: 10, fat: 1, ratio: 3, calories: null }));
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["fewest"]);
+    expectAmounts(result.suggestions[0].exact, [1.3, 3.9]);
+    expect([...new Meal(twoFoods({ protein: 10, fat: 1, calories: null })).limits]).toEqual([["kcal", [24.5, 73.5]]]);
+  });
+
+  test("calories out of range explained", () => {
+    // with protein locked at 10 g, 3:1 needs 30 g fat: 310 kcal, over the range's 73.5
+    const result = balance(twoFoods({ protein: 10, fat: 1, ratio: 3, proteinOptions: { locked: true }, calories: null }));
+    expect(result.status).toBe("unreachable");
+    expect(result.problem).toEqual({ code: "limits-conflict", conflicts: [
+      { limit: "kcal", side: "max", value: 73.5, closest: 310, default: true }] });
+    // the user's own calorie limits replace the range; so does turning it off
+    for (const meal of [twoFoods({ protein: 10, fat: 1, ratio: 3, proteinOptions: { locked: true },
+                                   limits: { kcal: [null, 400] }, calories: null }),
+                        twoFoods({ protein: 10, fat: 1, ratio: 3, proteinOptions: { locked: true } })]) {
+      const found = balance(meal);
+      expect(found.status).toBe("ok");
+      expectAmounts(found.suggestions[0].exact, [10, 30]);
+    }
+  });
+
+  test("range options", () => {
+    expect([new Meal(twoFoods({ calories: null })).limits.get("kcal"), new Meal(twoFoods({ amounts: null })).amountRange])
+      .toEqual([[42.5, 127.5], 2]);
+    expect(new Meal(twoFoods({ calories: 0.2, amounts: 3 })).amountRange).toBe(3);
+    expect(new Meal(twoFoods({ protein: 10, fat: 0, calories: 0.2 })).limits.get("kcal")).toEqual([32, 48]);
+    expect(new Meal(twoFoods({ protein: 0, fat: 0, calories: null })).limits.size).toBe(0);   // nothing to keep near
+    for (const meal of [twoFoods({ calories: -0.1 }), twoFoods({ amounts: 0.5 }),
+                        { ...twoFoods(), calorieRange: true } as unknown as MealInput]) {
+      expect(balance(meal).status, JSON.stringify(meal)).toBe("invalid");
+    }
   });
 
   test("ratio range", () => {

@@ -37,14 +37,24 @@ def chicken_dinner(**chicken):
 
 
 CASES = [
-    ("breakfast to 2:1", "Eggs, bacon and butter below the target: the usual case.",
+    ("breakfast to 2:1", "Eggs, bacon and butter below the target: the usual case. Every amount stays "
+     "between half and double, which takes changing all three.",
      {"ingredients": [item("Eggs", EGGS, 100), item("Bacon", BACON, 30), item("Butter", BUTTER, 10)],
       "goals": {"ratio": 2}, "step": 1}),
-    ("dinner to 3:1", "Far below the target: fewest changes adds a lot of butter, spread shares the change.",
+    ("breakfast to 2:1, any amounts", "Without the amount and calorie ranges: fewest changes adds butter "
+     "alone (3.5 times as much), spread shares the change.",
+     {"ingredients": [item("Eggs", EGGS, 100), item("Bacon", BACON, 30), item("Butter", BUTTER, 10)],
+      "goals": {"ratio": 2}, "step": 1, "calorieRange": False, "amountRange": False}),
+    ("dinner to 3:1", "Far below the target. Calories may rise by half at most, so the chicken is cut; "
+     "amounts can't all stay between half and double.",
      {"ingredients": chicken_dinner(), "goals": {"ratio": 3}, "step": 1}),
+    ("dinner to 3:1, calories free", "Without the calorie range, fewest changes adds a lot of butter "
+     "(over four times the calories).",
+     {"ingredients": chicken_dinner(), "goals": {"ratio": 3}, "step": 1, "calorieRange": False}),
     ("dinner to 3:1, chicken liked", "A liked food is cheaper to add and dearer to cut, so more chicken stays.",
      {"ingredients": chicken_dinner(like=1), "goals": {"ratio": 3}, "step": 1}),
-    ("dinner to 3:1, chicken locked", "A locked food never changes.",
+    ("dinner to 3:1, chicken locked", "A locked food never changes, and with the chicken locked, 3:1 "
+     "needs more calories than the meal's range allows.",
      {"ingredients": chicken_dinner(locked=True), "goals": {"ratio": 3}, "step": 1}),
     ("dinner to 3:1, exact amounts", "Without a scale step, amounts are exact and the ratio is met exactly.",
      {"ingredients": chicken_dinner(), "goals": {"ratio": 3}}),
@@ -59,10 +69,13 @@ CASES = [
      {"ingredients": [item("Avocado", AVOCADO, 100), item("Spinach", SPINACH, 60), item("Cheddar", CHEDDAR, 28)],
       "goals": {"ratio": 1.5}, "step": 1}),
     ("the same food twice", "Two brands with the same values: cutting either costs the same, and fewest "
-     "changes keeps the first.",
+     "changes keeps the first (amounts may go below half).",
      {"ingredients": [item("Eggs", EGGS, 75), item("Eggs, another brand", EGGS, 75),
                       item("Butter", BUTTER, 10, locked=True)],
-      "goals": {"ratio": 1.5}, "step": 1}),
+      "goals": {"ratio": 1.5}, "step": 1, "amountRange": False}),
+    ("eggs with butter to add", "Butter starts at 0 g, so it has no amount range; the calorie range "
+     "keeps fewest changes from adding butter alone.",
+     {"ingredients": [item("Eggs", EGGS, 100), item("Butter", BUTTER, 0)], "goals": {"ratio": 2}, "step": 1}),
     ("butter over its limit", "Butter's current amount is above the most allowed, so it must change.",
      {"ingredients": [item("Eggs", EGGS, 100), item("Butter", BUTTER, 30, max=20), item("Cream", CREAM, 30)],
       "goals": {"ratio": 1.5}, "step": 1}),

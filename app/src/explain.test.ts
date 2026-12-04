@@ -30,6 +30,20 @@ test("the wording names the foods and numbers", () => {
     advice: "Loosen this limit:",
     details: ["Calories of at most 500 kcal: the closest this meal can come at 3:1 is 983 kcal."],
   });
+  expect(byName("dinner to 3:1, chicken locked")).toEqual({
+    headline: "Reaching 3:1 would take this meal to at least 983 kcal.",
+    advice: "Balance keeps calories within 50% of what the meal has now, so at most 406 kcal here. Let more amounts "
+      + "change or loosen their limits, choose a goal closer to the meal's ratio, or set your own calorie limits in Goals.",
+    details: [],
+  });
+  expect(explainProblem({ code: "limits-conflict", conflicts: [
+    { limit: "protein", side: "min", value: 30, closest: 12 },
+    { limit: "kcal", side: "min", value: 230, closest: 120, default: true },
+  ] }, 1.5).details).toEqual([
+    "Protein of at least 30 g: the closest this meal can come at 1.5:1 is 12 g.",
+    "Calories within 50% of what the meal has now, so at least 230 kcal (or set your own limits in Goals): the "
+      + "closest this meal can come at 1.5:1 is 120 kcal.",
+  ]);
   expect(explainProblem({ code: "ratio-too-high", target: 3, highest: 2.4, fattiest: "Butter", fattiestRatio: 80,
                           limitsInTheWay: true }).advice).toBe(
     "The highest it can reach is 2.4:1. Let more amounts change or loosen their limits, or lower your goal.");
