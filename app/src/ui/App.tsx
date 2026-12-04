@@ -156,8 +156,8 @@ export function App() {
           under the Open Database License.
         </p>
         <p>
-          Privacy: your meals and saved products stay on this device. A barcode is sent to Open Food Facts only when you
-          choose to look it up there.
+          Privacy: your meals and saved products stay on this device. A barcode is sent to Open Food Facts when it isn't in
+          the app's own data, or when you compare a product's values with theirs.
         </p>
         <p>By Tanner Lindsay and Nathaniel Cope · MIT License</p>
       </footer>

@@ -1,13 +1,14 @@
 /**
  * End-to-end check of the meal builder in headless Edge: barcodes (scanned with a fake camera,
- * typed, with digits missing, saved from a package), comparing with Open Food Facts (answered
- * by the check itself), food search, label entry, Balance and its explanations, and keeping
- * meals on the device. It saves a screenshot of each step in the output folder.
+ * typed, with digits missing, saved from a package), Open Food Facts for barcodes USDA doesn't
+ * have and for comparing (answered by the check itself, so nothing is sent), food search,
+ * label entry, Balance and its explanations, and keeping meals on the device. It saves a
+ * screenshot of each step in the output folder.
  *
  * Build the food data and the app, serve it (in app/: npm run build, then npm run preview),
  * then run:
  *   node app/scripts/browserCheck.mjs http://localhost:4173/ <output folder> [--off] [--browser <path>]
- * --off also looks a product up on Open Food Facts (this sends its barcode there).
+ * --off also looks a product up on the real Open Food Facts (this sends its barcode there).
  * The products are from the kitchen check, so they must be in the built data.
  */
 import { mkdirSync } from "node:fs";
@@ -80,22 +81,33 @@ try {
   await check("card shows the 12 printed digits", `${text(".product")}.includes("Barcode 044100105401")`);
   await b.shot("02-usda-card", { full: false });
 
-  // Comparing with Open Food Facts. The check answers the request itself, so nothing is sent:
-  // its entry has the label's 0 g carbs, where USDA's has 1 g per tablespoon.
+  // Open Food Facts: the check answers the requests itself, so nothing is sent (with --off, all
+  // but those for these products). Its heavy cream has the label's 0 g carbs, where USDA's has
+  // 1 g per tablespoon; the other two products aren't in USDA's data.
+  const OFF_PRODUCTS = {
+    "0044100105401": { product_name: "Heavy Cream", brands: "Hood", product_quantity_unit: "ml",
+      serving_size: "1 tbsp (15 ml)", serving_quantity: "15", serving_quantity_unit: "ml", last_modified_t: 1735689600,
+      nutriments: { "energy-kcal_100g": 333, fat_100g: 33.3, proteins_100g: 0, carbohydrates_100g: 0, fiber_100g: 0 } },
+    "0857894000506": { product_name: "Hot Sauce", brands: "Test answer", product_quantity_unit: "g",
+      serving_size: "1 tsp (5 g)", serving_quantity: "5", serving_quantity_unit: "g", last_modified_t: 1735689600,
+      nutriments: { "energy-kcal_100g": 20, fat_100g: 0.5, proteins_100g: 1, carbohydrates_100g: 3, fiber_100g: 1 } },
+    "0801152841325": null,   // not there either
+  };
   const offAsked = [];
   b.on("Fetch.requestPaused", ({ requestId, request }) => {
     offAsked.push(request.url);
-    const body = JSON.stringify({ code: "0044100105401", status: 1, product: {
-      code: "0044100105401", product_name: "Heavy Cream", brands: "Hood", product_quantity_unit: "ml",
-      serving_size: "1 tbsp (15 ml)", serving_quantity: "15", serving_quantity_unit: "ml", last_modified_t: 1735689600,
-      nutriments: { "energy-kcal_100g": 333, fat_100g: 33.3, proteins_100g: 0, carbohydrates_100g: 0, fiber_100g: 0 },
-    } });
+    const code = /product\/(\d+)\.json/.exec(request.url)?.[1];
+    const product = OFF_PRODUCTS[code] ?? null;
+    const body = JSON.stringify(product === null ? { code, status: 0, status_verbose: "product not found" }
+                                                 : { code, status: 1, product: { code, ...product } });
     void b.send("Fetch.fulfillRequest", {
-      requestId, responseCode: 200, body: Buffer.from(body).toString("base64"),
+      requestId, responseCode: product === null ? 404 : 200, body: Buffer.from(body).toString("base64"),
       responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Access-Control-Allow-Origin", value: "*" }],
     });
   });
-  await b.send("Fetch.enable", { patterns: [{ urlPattern: "https://world.openfoodfacts.org/api/v2/product/0044100105401.json*" }] });
+  await b.send("Fetch.enable", { patterns: withOff
+    ? Object.keys(OFF_PRODUCTS).map((code) => ({ urlPattern: `https://world.openfoodfacts.org/api/v2/product/${code}.json*` }))
+    : [{ urlPattern: "https://world.openfoodfacts.org/*" }] });
   await step("compare with Open Food Facts", async () => {
     await b.evaluate(`$click(".product .link-button", "Compare with Open Food Facts")`);
     await b.waitFor("document.querySelector('.compare, .product .error')", "the comparison");
@@ -111,6 +123,28 @@ try {
   await check("editing starts from the values chosen",
               `document.querySelector("#label-carbs").value === "0" && document.querySelector("#label-serving").value === "15"`
               + ` && document.querySelector(".label-tab select").value === "ml"`);
+  await b.evaluate(`$click(".close")`);
+  await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
+
+  await step("a barcode USDA doesn't have", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "the add sheet");
+    await b.evaluate(`$type("#barcode-digits", "857894000506")`);
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".product h3")} === "Hot Sauce"`, "Open Food Facts' product");
+  });
+  await check("it's looked up on Open Food Facts at once", `!$text("button", "Look it up on Open Food Facts")`
+              + ` && ${text(".barcode-tab")}.includes("857894000506 isn't in the USDA data")`);
+  results.push(`${offAsked.length === 2 && offAsked[1].includes("/0857894000506.json") ? "PASS" : "FAIL"}  `
+               + `Open Food Facts is asked once for it  (${offAsked.slice(1).join(", ")})`);
+  await b.shot("02c-from-off", { full: false });
+  await step("a barcode in neither", async () => {
+    await b.evaluate(`$type("#barcode-digits", "801152841325")`);
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".barcode-tab")}.includes("doesn't have it either")`, "the answer");
+  });
+  await check("a barcode in neither offers the label", `$text(".barcode-tab button", "Enter from the label")`);
   await b.evaluate(`$click(".close")`);
   await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
 
@@ -316,8 +350,6 @@ try {
       await b.evaluate(`$type("#barcode-digits", "020918515960")`);   // capers: not in USDA's data
       await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
       await b.evaluate(`$click(".inline-form button[type=submit]")`);
-      await b.waitFor(`$text("button", "Look it up on Open Food Facts")`, "missing");
-      await b.evaluate(`$click("button", "Look it up on Open Food Facts")`);
       await b.waitFor("document.querySelector('.product h3') || document.querySelector('.error')", "Open Food Facts", 30000);
     });
     await check("Open Food Facts answered (no CORS problem)", `${text(".product")}.toLowerCase().includes("caper")`);

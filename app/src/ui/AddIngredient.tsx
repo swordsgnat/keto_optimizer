@@ -111,17 +111,21 @@ export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
 
 // ----------------------------------------------------------------------------- barcode
 
+/** The likeliest full barcode when digits were missing (see sources.lookUpBarcode). */
+type Guessed = { code: string; added: string } | null;
+
 type BarcodeState =
   | { kind: "idle" }
   | { kind: "looking" }
   | { kind: "error"; message: string }
   | { kind: "mine"; key: string; product: MyProduct }
   | { kind: "usda"; key: string; product: BarcodeProduct; added: string | null }
-  | BarcodeLookup
-  | { kind: "off-looking"; key: string }
-  | { kind: "off"; key: string; product: OffProduct }
-  | { kind: "off-missing"; key: string }
-  | { kind: "off-error"; key: string; message: string };
+  | Exclude<BarcodeLookup, { kind: "found" | "missing" }>
+  // Not in USDA's data, so looked up on Open Food Facts at once (the privacy note says so).
+  | { kind: "off-looking"; key: string; guessed: Guessed }
+  | { kind: "off"; key: string; product: OffProduct; guessed: Guessed }
+  | { kind: "off-missing"; key: string; guessed: Guessed }
+  | { kind: "off-error"; key: string; guessed: Guessed; message: string };
 
 /** A key as the package prints it: 12 digits for a UPC-A, 13 for an EAN-13, 8 for an EAN-8. */
 function printed(key: string): string {
@@ -139,10 +143,17 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
   const [camera, setCamera] = useState(false);
   const asked = useRef(0);
 
+  /** Starts a lookup; one started after it replaces what it would show. */
+  const begin = () => {
+    const ask = ++asked.current;
+    return (next: BarcodeState) => {
+      if (ask === asked.current) setState(next);
+    };
+  };
+
   const lookUpCode = async (code: string) => {
     if (food.data === null || code.trim() === "") return;
-    const ask = ++asked.current;
-    const show = (next: BarcodeState) => ask === asked.current && setState(next);
+    const show = begin();
     const keys = [...barcodeKeys(code), ...typedCandidates(code).flatMap(barcodeKeys)];
     const mine = findMyProduct(localStorage, keys);
     if (mine !== null) {
@@ -152,7 +163,8 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     show({ kind: "looking" });
     try {
       const found = await lookUpBarcode(food.data, code);
-      show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
+      if (found.kind === "missing") await askOpenFoodFacts(found.key, found.guessed, show);
+      else show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
     } catch (error) {
       show({ kind: "error", message: failure(error, OFFLINE) });
     }
@@ -168,17 +180,19 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     void lookUpCode(code);
   };
 
-  const askOpenFoodFacts = async (key: string) => {
-    const ask = ++asked.current;
-    const show = (next: BarcodeState) => ask === asked.current && setState(next);
-    show({ kind: "off-looking", key });
+  const askOpenFoodFacts = async (key: string, guessed: Guessed, show: (next: BarcodeState) => void) => {
+    show({ kind: "off-looking", key, guessed });
     try {
       const product = await fetchOffProduct(key);
-      show(product === null ? { kind: "off-missing", key } : { kind: "off", key, product });
+      show(product === null ? { kind: "off-missing", key, guessed } : { kind: "off", key, product, guessed });
     } catch (error) {
-      show({ kind: "off-error", key, message: failure(error) });
+      show({ kind: "off-error", key, guessed, message: failure(error) });
     }
   };
+  /** What USDA's data said, before what Open Food Facts says. */
+  const notInUsda = (key: string, guessed: Guessed) => guessed === null
+    ? `${printed(key)} isn't in the USDA data.`
+    : `That isn't in the USDA data. It's probably missing ${guessed.added}, so the full barcode is most likely ${guessed.code}.`;
 
   const fromScratch = (key: string | null) => onEnterLabel(EMPTY_LABEL, key);
 
@@ -282,29 +296,18 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
             <p className="muted">If none of these is it, check the digits on the package.</p>
           </div>
         )}
-        {state.kind === "missing" && (
+        {state.kind === "off-looking" && (
           <div>
-            <p>
-              {state.guessed === null
-                ? `${printed(state.key)} isn't in the USDA data.`
-                : `That isn't in the USDA data. It's probably missing ${state.guessed.added}, so the full barcode is `
-                  + `most likely ${state.guessed.code}.`}
-            </p>
-            <div className="actions">
-              <button type="button" className="primary" onClick={() => askOpenFoodFacts(state.key)}>
-                Look it up on Open Food Facts
-              </button>
-              <button type="button" className="secondary" onClick={() => fromScratch(state.key)}>
-                Enter from the label
-              </button>
-            </div>
-            <p className="muted">Looking it up sends the barcode to Open Food Facts, a free, open database of food products.</p>
+            <p>{notInUsda(state.key, state.guessed)}</p>
+            <p className="busy">Asking Open Food Facts, a free, open database of food products…</p>
           </div>
         )}
-        {state.kind === "off-looking" && <p className="busy">Asking Open Food Facts…</p>}
         {state.kind === "off-missing" && (
           <div>
-            <p>Open Food Facts doesn't have {printed(state.key)} either. Enter its values from the label.</p>
+            <p>
+              {notInUsda(state.key, state.guessed)} Open Food Facts doesn't have it either.{" "}
+              {state.guessed === null ? "Enter its values from the label." : "Check the digits on the package, or enter its values from the label."}
+            </p>
             <button type="button" className="primary" onClick={() => fromScratch(state.key)}>
               Enter from the label
             </button>
@@ -312,9 +315,10 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
         )}
         {state.kind === "off-error" && (
           <div>
+            <p>{notInUsda(state.key, state.guessed)}</p>
             <p className="error">Couldn't reach Open Food Facts ({state.message}).</p>
             <div className="actions">
-              <button type="button" className="secondary" onClick={() => askOpenFoodFacts(state.key)}>
+              <button type="button" className="secondary" onClick={() => askOpenFoodFacts(state.key, state.guessed, begin())}>
                 Try again
               </button>
               <button type="button" className="secondary" onClick={() => fromScratch(state.key)}>
@@ -322,6 +326,9 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
               </button>
             </div>
           </div>
+        )}
+        {state.kind === "off" && (
+          <p>{notInUsda(state.key, state.guessed)} Open Food Facts has {state.guessed === null ? "it" : "this product for it"}:</p>
         )}
         {state.kind === "off" && (
           <OffCard
