@@ -8,8 +8,9 @@
  * checks that the app still opens, keeps the meal, balances, searches foods, and finds the
  * product looked up before, and that a product never looked up gets a clear message. Last, it
  * serves the app again to download all products (Goals, "Offline use"), and checks offline
- * that the product never looked up is found, until the products are removed again. The "Offline
- * use" section, once they're downloaded, is also checked for accessibility with axe-core.
+ * that the product never looked up is found, until the products are removed again, and that the
+ * open-source licenses page opens offline. The "Offline use" section, once the products are
+ * downloaded, is also checked for accessibility with axe-core.
  *
  * Build the food data and the app first (in app/: npm run build), then run:
  *   node app/scripts/offlineCheck.mjs <output folder> [--browser <path>]
@@ -228,6 +229,11 @@ try {
   await b.evaluate(`$click(".offline button", "Remove them from this device")`);
   await b.waitFor(`$text(".offline button", "Download all products")`, "the products to be removed");
   await check("removing them leaves no barcode files", `${barcodeFilesKept}.then((count) => count === 0)`);
+
+  // The open-source licenses (the footer's link) open offline as themselves, not as the app.
+  await b.navigate(`${url}licenses.html`);
+  await b.waitFor("document.querySelector('h1')", "the licenses page offline", 30000);
+  await check("the open-source licenses open offline", `${text("h1")} === "Open-source licenses" && !navigator.onLine`);
 } catch (error) {
   results.push(`STOPPED: ${error.message}`);
   try {

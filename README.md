@@ -76,7 +76,7 @@ Reload the page: your meal is kept. You can also [report a problem](https://gith
 
 ## Who made it
 
-Keto Balance is written and owned by **Tanner Lindsay and Nathaniel Cope**. The code is free to use and share under the [MIT License](LICENSE).
+Keto Balance is written and owned by **Tanner Lindsay and Nathaniel Cope**. The code is free to use and share under the [MIT License](LICENSE). It's built with other open-source software, listed with its licenses under **Open-source licenses** at the bottom of the app.
 
 Food values come from [USDA FoodData Central](https://fdc.nal.usda.gov/) (public domain) and [Open Food Facts](https://world.openfoodfacts.org/) (Open Database License).
 

@@ -4,7 +4,8 @@
  *   - The app's own files are kept per version and served from the device; their names
  *     change with their content, so a new version brings new files.
  *   - The page itself comes from the network when it's there (so updates arrive), and from
- *     this version's files when it isn't (so it always matches them).
+ *     this version's files when it isn't (so it always matches them). So does any other of the
+ *     app's files opened as a page, such as the open-source licenses (licenses.html).
  *   - The food data comes from the network when it's there, and from the device when it
  *     isn't. Each barcode file is kept once it has been used, so products looked up before can
  *     be found offline.
@@ -72,14 +73,16 @@ self.addEventListener("message", (event) => {
 });
 
 /**
- * The page from the network; offline, this version's own copy. (A copy of the page from the
- * network isn't kept: it may be a newer version than the files kept here.)
+ * The page from the network; offline, this version's own copy: of the file asked for when it's
+ * one of the app's (licenses.html), else of the app's page. (A copy of the page from the network
+ * isn't kept: it may be a newer version than the files kept here.)
  */
 async function page(request) {
   try {
     return await fetch(request);
   } catch (error) {
-    const cached = await (await caches.open(APP_CACHE)).match(here("index.html"));
+    const app = await caches.open(APP_CACHE);
+    const cached = (await app.match(request, { ignoreSearch: true })) ?? (await app.match(here("index.html")));
     if (cached) return cached;
     throw error;
   }

@@ -194,7 +194,13 @@ export function App() {
           Privacy: your meals and saved products stay on this device. A barcode is sent to Open Food Facts when it isn't in
           the app's own data, or when you compare a product's values with theirs.
         </p>
-        <p>By Tanner Lindsay and Nathaniel Cope · MIT License</p>
+        <p>
+          By Tanner Lindsay and Nathaniel Cope · MIT License ·{" "}
+          {/* The page the build makes (scripts/licensesPlugin.ts); a new tab, as an installed app has no Back button. */}
+          <a href="licenses.html" target="_blank" rel="noreferrer">
+            Open-source licenses
+          </a>
+        </p>
       </footer>
       {adding && (
         <AddIngredient

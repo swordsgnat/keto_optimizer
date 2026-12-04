@@ -4,9 +4,10 @@
  * have and for comparing (answered by the check itself, so nothing is sent), food search,
  * label entry, Balance and its explanations, and keeping meals on the device. Each main screen
  * is also checked for accessibility with axe-core (WCAG 2.2 A and AA, and its best practices; in
- * light and dark colors), and keyboard use is checked at the end: where the focus goes when what
- * had it closes or goes away. It saves a screenshot of each step in the output folder, and what
- * axe found in accessibility.json.
+ * light and dark colors), and keyboard use is checked near the end: where the focus goes when
+ * what had it closes or goes away. Last, it opens the open-source licenses page the footer links
+ * to. It saves a screenshot of each step in the output folder, and what axe found in
+ * accessibility.json.
  *
  * Build the food data and the app, serve it (in app/: npm run build, then npm run preview),
  * then run:
@@ -604,6 +605,26 @@ try {
   await check("keyboard: the undo message takes the focus from Remove",
               `${focusOn(`document.querySelector(".undo")`)} && ${text(".undo")}.includes("Removed Butter")`);
   await b.shot("16-keyboard", { full: false });
+
+  // Last, as it leaves the app: the footer's link to the open-source licenses, and their page.
+  await check("the footer links to the open-source licenses, in a new tab",
+              `document.querySelector('.app-footer a[href="licenses.html"]')?.target === "_blank"`);
+  await step("open-source licenses", async () => {
+    await b.navigate(new URL("licenses.html", url).href);
+    await b.waitFor("document.querySelector('h1')", "the licenses page");
+  });
+  const included = ["Keto Balance", "react", "react-dom", "scheduler", "highs", "barcode-detector", "zxing-wasm", "zxing-cpp",
+                    "Emscripten", "musl"];
+  await check("the licenses page has a license for each part of the app", `(() => {
+    const headings = [...document.querySelectorAll("main h2")];
+    const parts = headings.flatMap((h) => h.textContent.split(/, | and /));
+    return ${JSON.stringify(included)}.every((name) => parts.includes(name))
+      && document.querySelectorAll("main pre").length === headings.length
+      && document.body.textContent.includes("Apache License")
+      && document.body.textContent.includes("Copyright © 2005-2020 Rich Felker");   // read as UTF-8
+  })()`);
+  await b.shot("18-licenses", { full: false });
+  await accessible("the open-source licenses");
 } catch (error) {
   results.push(`STOPPED: ${error.message}`);
   try { await b.shot("zz-failure", { full: false }); } catch { /* ignore */ }
