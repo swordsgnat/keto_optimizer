@@ -95,6 +95,11 @@ describe("ingredients from each source", () => {
 test("where values came from", () => {
   expect(describeSource({ kind: "usda", key: "k", fdcId: 9, updatedYear: 2024, precise: false }))
     .toEqual({ text: "USDA Branded Foods, label data from 2024", link: "https://fdc.nal.usda.gov/food-details/9/nutrients" });
+  expect(describeSource({ kind: "usda", key: "k", fdcId: 9, updatedYear: 2024, precise: true }).text)
+    .toBe("USDA Branded Foods, label data from 2024; zeros on the label filled in from USDA's lab values");
+  expect(describeSource({ kind: "usda", key: "k", fdcId: 9, updatedYear: null, precise: true,
+                          lab: { id: 167747, name: "Lemon juice, raw" } }).text)
+    .toBe(`USDA Branded Foods; zeros on the label filled in from USDA's lab values for "Lemon juice, raw"`);
   expect(describeSource({ kind: "generic", id: 5, dataset: "fndds" }).text).toBe("USDA survey foods (FNDDS)");
   expect(describeSource({ kind: "off", key: "k", url: "u", lastEdited: null })).toEqual({ text: "Open Food Facts", link: "u" });
   expect(describeSource({ kind: "label", key: null }).text).toBe("Entered from the label");

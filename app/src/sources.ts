@@ -135,7 +135,8 @@ export function describeSource(source: Source): { text: string; link: string | n
   switch (source.kind) {
     case "usda":
       return {
-        text: `USDA Branded Foods${source.updatedYear === null ? "" : `, label data from ${source.updatedYear}`}`,
+        text: `USDA Branded Foods${source.updatedYear === null ? "" : `, label data from ${source.updatedYear}`}`
+          + (source.precise ? `; zeros on the label filled in from USDA's lab values${source.lab === undefined ? "" : ` for "${source.lab.name}"`}` : ""),
         link: FDC_PAGE.replace("{}", String(source.fdcId)),
       };
     case "off":

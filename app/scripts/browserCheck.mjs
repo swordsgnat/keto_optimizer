@@ -250,6 +250,43 @@ try {
   await b.shot("12-my-product", { full: false });
   await b.evaluate(`$click(".close")`);
 
+  const vinegar = `$all(".ingredient").find((li) => li.textContent.includes("Apple Cider Vinegar"))`;
+  await step("a more precise match for label zeros", async () => {
+    await b.evaluate(`$click("button", "Add an ingredient")`);
+    await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "sheet");
+    await b.evaluate(`$type("#barcode-digits", "817974020954")`);   // its label shows 0 for everything per tablespoon
+    await b.waitFor("!document.querySelector('.inline-form button[type=submit]').disabled", "button");
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".product h3")} === "Apple Cider Vinegar"`, "the vinegar card");
+    await b.evaluate(`$click(".product .actions button", "Add")`);
+    await b.waitFor("document.querySelectorAll('.ingredient').length === 7", "vinegar added");
+    await b.evaluate(`$type(${vinegar}.querySelector("input"), "60")`);
+    await b.waitFor(`${vinegar}.querySelector(".note .link-button")`, "the offer of a more precise match");
+    await b.evaluate(`${vinegar}.querySelector(".note .link-button").click(); true`);
+    await b.waitFor(`$all(".precise-match .choice-button").length > 0`, "matching foods", 30000);
+  });
+  await check("the search starts from the product's name", `document.querySelector(".precise-match input").value === "cider vinegar"`);
+  await b.evaluate(`$click(".precise-match .choice-button", "Vinegar, cider")`);
+  await b.waitFor("document.querySelector('.match-result')", "the match");
+  await check("the lab food fills in the label's zeros", `${text(".match-result")}.includes("fills in calories and carbs")`);
+  await b.evaluate(`${vinegar}.scrollIntoView(); true`);
+  await b.shot("12b-precise-match", { full: false });
+  await b.evaluate(`$click(".match-result button", "Use these values")`);
+  await b.waitFor(`!${vinegar}.querySelector(".note") && document.querySelector(".undo")`, "the values used");
+  await check("filling in can be undone", `${text(".undo")}.includes("Filled in the label's zeros for Apple Cider Vinegar")`);
+  await b.evaluate(`${vinegar}.querySelector(".link-button").click(); true`);   // Options
+  await b.waitFor(`${vinegar}.querySelector(".ingredient-options")`, "the vinegar's options");
+  await check("the source names the lab food", `${vinegar}.textContent.includes('lab values for "Vinegar, cider"')`);
+  await b.evaluate(`${vinegar}.querySelector("button.danger").click(); true`);
+  await b.waitFor("document.querySelectorAll('.ingredient').length === 6", "the vinegar removed");
+  await check("removing can be undone", `${text(".undo")}.includes("Removed Apple Cider Vinegar.")`);
+  await b.evaluate(`$click(".undo button", "Undo")`);
+  await b.waitFor("document.querySelectorAll('.ingredient').length === 7", "the vinegar back");
+  await b.evaluate(`${vinegar}.querySelector(".link-button").click(); true`);
+  await b.waitFor(`${vinegar}.querySelector("button.danger")`, "the vinegar's options");
+  await b.evaluate(`${vinegar}.querySelector("button.danger").click(); true`);
+  await b.waitFor("document.querySelectorAll('.ingredient').length === 6", "the vinegar removed again");
+
   if (withOff) {
     await step("Open Food Facts", async () => {
       await b.evaluate(`$click("button", "Add an ingredient")`);

@@ -13,7 +13,7 @@ import {
   describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
   joinWords, lookUpBarcode, productNotes, type BarcodeLookup,
 } from "../sources";
-import type { FoodDataState } from "./hooks";
+import { useGenericFoods, type FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
 
 type Tab = "barcode" | "search" | "label";
@@ -756,24 +756,11 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
 // ----------------------------------------------------------------------------- search
 
 function SearchTab({ food, netCarbs, onAdd }: { food: FoodDataState; netCarbs: boolean; onAdd: (ingredient: Ingredient) => void }) {
-  const [foods, setFoods] = useState<GenericFood[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { foods, error } = useGenericFoods(food);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<GenericFood | null>(null);
   const deferred = useDeferredValue(query);
   const results = useMemo(() => (foods === null ? [] : searchFoods(foods, deferred)), [foods, deferred]);
-
-  useEffect(() => {
-    if (food.data === null) return;
-    let live = true;
-    food.data.generic().then(
-      (loaded) => live && setFoods(loaded),
-      (failure: unknown) => live && setError(failure instanceof Error ? failure.message : String(failure)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [food.data]);
 
   if (chosen !== null) {
     return <GenericChoice food={chosen} netCarbs={netCarbs} onAdd={onAdd} onBack={() => setChosen(null)} />;

@@ -97,7 +97,8 @@ export function App() {
           ) : (
             <ul className="ingredients">
               {meal.ingredients.map((item) => (
-                <IngredientRow key={item.id} item={item} netCarbs={meal.goals.netCarbs} onChange={change} />
+                <IngredientRow key={item.id} item={item} netCarbs={meal.goals.netCarbs} food={food} onChange={change}
+                               onUndoableChange={undoable} />
               ))}
             </ul>
           )}

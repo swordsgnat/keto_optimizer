@@ -34,6 +34,16 @@ describe("mealReducer", () => {
     expect(EMPTY_MEAL.ingredients).toEqual([]);   // never changed in place
   });
 
+  test("values: new values and where they came from, the rest kept", () => {
+    const state = mealReducer(meal(BUTTER, CHICKEN), {
+      type: "values", id: CHICKEN.id, per100: { ...CHICKEN.per100, carbs: 0.2 },
+      source: { kind: "generic", id: 7, dataset: "sr" },
+    });
+    expect(state.ingredients[1]).toMatchObject({ name: "Chicken", amount: 100, per100: { carbs: 0.2, fat: 3.57 },
+                                                 source: { kind: "generic", id: 7 } });
+    expect(state.ingredients[0]).toBe(BUTTER);
+  });
+
   test("new ingredients get their own ids", () => {
     expect(new Set([BUTTER.id, CHICKEN.id, SPINACH.id, OIL.id]).size).toBe(4);
   });

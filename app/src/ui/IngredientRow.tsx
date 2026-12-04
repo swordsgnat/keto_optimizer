@@ -1,8 +1,12 @@
 import { useState } from "react";
+import type { GenericFood, Per100 } from "../foodData";
 import { formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
 import { contribution, foodRatio, type Ingredient, type Like, type MealAction } from "../meal";
+import { canMatchPrecisely } from "../preciseMatch";
 import { describeSource, factsLine, labelZeroWarning } from "../sources";
+import type { FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
+import { PreciseMatch } from "./PreciseMatch";
 
 const PREFERENCES: [Like, string][] = [
   [1, "Prefer more of it"],
@@ -13,11 +17,15 @@ const PREFERENCES: [Like, string][] = [
 interface Props {
   item: Ingredient;
   netCarbs: boolean;
+  food: FoodDataState;
   onChange: (action: MealAction) => void;
+  /** A change that can be undone, and what to say about it. */
+  onUndoableChange: (message: string, action: MealAction) => void;
 }
 
-export function IngredientRow({ item, netCarbs, onChange }: Props) {
+export function IngredientRow({ item, netCarbs, food, onChange, onUndoableChange }: Props) {
   const [open, setOpen] = useState(false);
+  const [matching, setMatching] = useState(false);
   const update = (changes: Extract<MealAction, { type: "update" }>["changes"]) =>
     onChange({ type: "update", id: item.id, changes });
   const share = contribution(item, netCarbs);
@@ -27,6 +35,13 @@ export function IngredientRow({ item, netCarbs, onChange }: Props) {
   const reversed = item.min !== null && item.max !== null && item.min > item.max;
   const optionsId = `options-${item.id}`;
   const amountId = `amount-${item.id}`;
+  const useLabValues = (per100: Per100, lab: GenericFood) => {
+    if (item.source.kind !== "usda") return;
+    setMatching(false);
+    onUndoableChange(`Filled in the label's zeros for ${item.name}.`, {
+      type: "values", id: item.id, per100, source: { ...item.source, precise: true, lab: { id: lab.id, name: lab.name } },
+    });
+  };
 
   return (
     <li className="ingredient">
@@ -57,7 +72,20 @@ export function IngredientRow({ item, netCarbs, onChange }: Props) {
         fat {formatGrams(share.fat)} g · protein {formatGrams(share.protein)} g · {netCarbs ? "net carbs" : "carbs"}{" "}
         {formatGrams(share.carbs)} g · {formatKcal(share.kcal)} kcal
       </p>
-      {warning !== null && <p className="note">{warning}</p>}
+      {warning !== null && (
+        <p className="note">
+          {warning}
+          {canMatchPrecisely(item) && !matching && (
+            <>
+              {" "}
+              <button type="button" className="link-button" onClick={() => setMatching(true)}>
+                Find a more precise match
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      {matching && <PreciseMatch item={item} food={food} onUse={useLabValues} onClose={() => setMatching(false)} />}
       <button type="button" className="link-button" aria-expanded={open} aria-controls={optionsId} onClick={() => setOpen(!open)}>
         {open ? "Fewer options" : "Options"}
       </button>
@@ -113,7 +141,7 @@ export function IngredientRow({ item, netCarbs, onChange }: Props) {
               </>
             )}
           </p>
-          <button type="button" className="danger" onClick={() => onChange({ type: "remove", id: item.id })}>
+          <button type="button" className="danger" onClick={() => onUndoableChange(`Removed ${item.name}.`, { type: "remove", id: item.id })}>
             Remove {item.name}
           </button>
         </div>

@@ -777,3 +777,15 @@ ul.plain {
   color: var(--warn);
   font-weight: 600;
 }
+
+/* a more precise match for label zeros */
+
+.precise-match {
+  border-left: 3px solid var(--accent);
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.precise-match input[type="search"] {
+  width: 100%;
+}

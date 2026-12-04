@@ -15,7 +15,13 @@ export type Like = -1 | 0 | 1;
 
 /** Where an ingredient's values came from, to show it and to check it later. */
 export type Source =
-  | { kind: "usda"; key: string; fdcId: number; updatedYear: number | null; precise: boolean }
+  | {
+      kind: "usda"; key: string; fdcId: number; updatedYear: number | null;
+      /** Zeros on the label were filled in from USDA lab values: by the data build, or from `lab`. */
+      precise: boolean;
+      /** The lab-measured food the user matched the product with (see preciseMatch.ts). */
+      lab?: { id: number; name: string };
+    }
   | { kind: "off"; key: string; url: string; lastEdited: string | null }
   | { kind: "generic"; id: number; dataset: "sr" | "foundation" | "fndds" }
   | { kind: "label"; key: string | null };
@@ -63,6 +69,7 @@ export type MealAction =
   | { type: "add"; ingredient: Ingredient }
   | { type: "remove"; id: string }
   | { type: "update"; id: string; changes: IngredientChanges }
+  | { type: "values"; id: string; per100: Per100; source: Source }
   | { type: "apply"; amounts: readonly (readonly [id: string, amount: number])[] }
   | { type: "goals"; goals: Partial<Goals> }
   | { type: "name"; name: string }
@@ -91,6 +98,12 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
       return {
         ...meal,
         ingredients: meal.ingredients.map((item) => (item.id === action.id ? { ...item, ...action.changes } : item)),
+      };
+    case "values":
+      return {
+        ...meal,
+        ingredients: meal.ingredients.map((item) =>
+          item.id === action.id ? { ...item, per100: action.per100, source: action.source } : item),
       };
     case "apply": {
       const amounts = new Map(action.amounts);

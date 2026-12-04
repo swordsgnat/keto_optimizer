@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BalanceClient } from "../balanceClient";
-import { fetchJson, FoodData } from "../foodData";
+import { fetchJson, FoodData, type GenericFood } from "../foodData";
 import type { BalanceResult } from "../ketoBalance";
 import { toMealInput, type MealState } from "../meal";
 
@@ -35,6 +35,23 @@ export function useFoodData(): FoodDataState {
       live = false;
     };
   }, []);
+  return state;
+}
+
+/** The foods without barcodes, once the food data is open (read on first use, then kept). */
+export function useGenericFoods(food: FoodDataState): { foods: GenericFood[] | null; error: string | null } {
+  const [state, setState] = useState<{ foods: GenericFood[] | null; error: string | null }>({ foods: null, error: null });
+  useEffect(() => {
+    if (food.data === null) return;
+    let live = true;
+    food.data.generic().then(
+      (foods) => live && setState({ foods, error: null }),
+      (error: unknown) => live && setState({ foods: null, error: error instanceof Error ? error.message : String(error) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [food.data]);
   return state;
 }
 
