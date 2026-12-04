@@ -9,6 +9,7 @@ Per-serving values are worked out from USDA's per-100 values, so expect small
 differences from the package where the label rounds (e.g. "<1 g").
 """
 
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -116,7 +117,8 @@ class Lookup:
                 self.files[shard] = (json.loads(path.read_text(encoding="utf-8"))["items"]
                                      if path.exists() else {})
             if key in self.files[shard]:
-                return keys, key, dict(zip(self.fields, self.files[shard][key]))
+                # Records leave out trailing nulls.
+                return keys, key, dict(itertools.zip_longest(self.fields, self.files[shard][key]))
         return keys, None, None
 
 
@@ -167,6 +169,11 @@ def describe_product(lookup, product):
         else:
             lines.append(f"  The label rounds under 0.5 g per serving down to 0, so the zero "
                          f"{join_words(zeros)} could each really be up to {amount(50 / serving)} per 100 {basis}.")
+    if product.get("labelCarbs") == "available":
+        lines.append("  The label, from New Zealand, lists fiber apart from carbohydrate: "
+                     + ("the fiber is added to the carbs here, as US labels count them, so the label's "
+                        "carbohydrate is the net carbs." if product["fiber"] else
+                        "with no fiber listed, the carbs here are the label's carbohydrate."))
     lines.append(f"  Keto ratio, fat : (protein + net carbs): {ratio(product)}")
     updated = f", last updated {product['updatedYear']}" if product.get("updatedYear") else ""
     lines.append(f"  USDA record{updated}: {FDC_PAGE.format(product['fdcId'])}")

@@ -9,7 +9,8 @@ Every piece of text the app shows or reads out, screen by screen, as it is on 4 
 - **Read out** marks text that screen readers say but the screen doesn't show.
 - `{unit}` is g, or ml for products measured by volume.
 - Lines of nutrition facts, such as "51 kcal · fat 5.4 g · protein 0.3 g · carbs 0.4 g", are written out once, under "Numbers and units" near the end.
-- "Things I noticed", at the very end, lists a few inconsistencies for you to decide on.
+- "Decided", at the very end, lists what came of your notes.
+- *(new)* marks text added after your first review, for labels that list fiber apart from carbohydrate (4 Dec 2026).
 
 ## Name and description
 
@@ -232,6 +233,7 @@ Notes on some products:
 - The label rounds {calories, fat and carbs} down to 0; these values are USDA's lab measurements for "{lab food}". *(when the data build filled in the label's zeros; "the same kind of food" until the food's name has loaded)*
 - The label rounds under 0.5 g per serving down to 0, so the zero {fat and carbs} could each really be up to {g} g per 100 {unit}. *(servings of 50 g or less)*
 - The serving is so small that the label's zero {fat and carbs} say little about the amounts per 100 {unit}. *(servings under 0.5)*
+- Its label, from New Zealand, lists fiber apart from carbohydrate. Here the fiber is added to the carbs, as US labels count them, so the label's carbohydrate is the net carbs. *(new; New Zealand products that list fiber)*
 
 After "Compare with Open Food Facts":
 
@@ -251,6 +253,7 @@ After "Compare with Open Food Facts":
 - Open Food Facts has this product, but its nutrition facts can't be used.
 - From Open Food Facts, last edited {14 Mar 2025}, under the Open Database License. *("Open Food Facts" links to the product's page)*
 - Use the values from *(heading)*: USDA · Open Food Facts
+- Open Food Facts' carbs include its fiber, added because the barcode is from outside the US and Canada, where labels mostly list fiber apart from carbohydrate. *(new; under the comparison, when that's so)*
 
 A product from Open Food Facts:
 
@@ -260,6 +263,7 @@ A product from Open Food Facts:
 - Open Food Facts doesn't say. Check the package: drinks and other liquids are usually per 100 ml.
 - Per 100 g · Per 100 ml *(choices)*
 - Per serving, Per 100 {unit} and Ratio on its own, as above *("Per 100 g or ml" until chosen)*
+- Its barcode is from outside the US and Canada, where labels mostly list fiber apart from carbohydrate. Here the fiber is added to the carbs, as US labels count them, so the label's carbohydrate is the net carbs. *(new; when it lists fiber)*
 - These values don't add up: the calories don't fit the fat, protein and carbs. Check them against your package, and edit them if they differ.
 - From Open Food Facts, last edited {14 Mar 2025}, under the Open Database License.
 - Add · Edit to match my package *(buttons)*
@@ -298,8 +302,11 @@ A food picked:
 - Brand (optional)
 - Serving size [box] [g or ml] *(the unit's list is **read out** as "Serving size unit")*
 - The weight or volume in brackets, such as "2 tbsp (30 g)". *(help under it)*
+- Fiber on the label *(heading; new)*
+- Part of the total carbohydrate (US and Canada) · Listed apart from the carbohydrate (Europe, Australia, New Zealand) *(choices, new; the first is chosen unless the product or its barcode is from elsewhere)*
+- The fiber is added to the carbs, as US labels count them. *(new; when "Listed apart" is chosen)*
 - Per serving, as the label shows it *(heading)*
-- Calories kcal · Total fat g · Protein g · Total carbohydrate g · Dietary fiber (optional) g
+- Calories kcal · Total fat g · Protein g · Total carbohydrate g · Dietary fiber (optional) g *("Carbohydrate" instead of "Total carbohydrate" when fiber is listed apart)*
 - "<1 g" can be typed as it is; it counts as 0.5 g.
 - Add *(button)*
 
@@ -310,14 +317,14 @@ Mistakes, shown under the field:
 - Enter the serving size in {unit}, such as 30.
 - Enter a number, such as 120. *(calories)*
 - Enter a number, such as 5 or <1. *(fat, protein, carbs, fiber)*
-- Enter the {fat, protein or total carbs} (0 if the label says 0).
-- Fiber can't be more than total carbs (fiber is part of the carbs on the label).
+- Enter the {fat, protein or total carbs} (0 if the label says 0). *("carbohydrate" instead of "total carbs" when fiber is listed apart)*
+- Fiber can't be more than total carbs (fiber is part of the carbs on the label). *(not when fiber is listed apart)*
 - The fat, protein and carbs add up to more than the serving weighs. Check the serving size. *(serving in g)*
 - The fat, protein and carbs are too much for this serving. Check the serving size. *(serving in ml)*
 
 Notes, once it can be added:
 
-- {Fat} "{<1 g}" counts as 0.5 g. *(for each "<1" typed: Calories, Fat, Protein, Total carbs or Fiber)*
+- {Fat} "{<1 g}" counts as 0.5 g. *(for each "<1" typed: Calories, Fat, Protein, Total carbs or Fiber; Carbohydrate when fiber is listed apart)*
 - Calories are worked out from the fat, protein and carbs. *(calories left empty)*
 - The calories ({n} kcal) don't fit the fat, protein and carbs, which give about {n} kcal. Check the numbers against the label. *(and, when the calories are impossible: "Until then, the app uses the calories worked out from them.")*
 

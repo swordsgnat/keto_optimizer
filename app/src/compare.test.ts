@@ -8,14 +8,14 @@ import type { OffProduct } from "./openFoodFacts";
 const MORSELS: BarcodeProduct = {
   name: "SEMI-SWEET CHOCOLATE MORSELS", brand: "NESTLE", basis: "g",
   kcal: 466.67, fat: 26.67, protein: 3.33, carbs: 53.33, fiber: 6.67,
-  serving: 15, servingUnit: "g", household: "1 tbsp", fdcId: 1, updatedYear: 2022, precise: null,
+  serving: 15, servingUnit: "g", household: "1 tbsp", fdcId: 1, updatedYear: 2022, precise: null, labelCarbs: null,
 };
 
 function off(values: Partial<OffProduct["values"]>, more: Partial<OffProduct> = {}): OffProduct {
   return {
     code: "0028000217303", name: "Semi-sweet morsels", brand: "Nestlé", basis: "g",
     values: { kcal: 466.67, fat: 26.67, protein: 3.33, carbs: 53.33, fiber: 6.67, ...values },
-    problem: null, energyMismatch: false, serving: 15, servingUnit: "g", servingText: "1 tbsp (15 g)",
+    problem: null, energyMismatch: false, labelCarbs: "total", serving: 15, servingUnit: "g", servingText: "1 tbsp (15 g)",
     lastEdited: "2025-04-02", url: "https://world.openfoodfacts.org/product/0028000217303", ...more,
   };
 }

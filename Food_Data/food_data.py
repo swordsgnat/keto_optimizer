@@ -46,8 +46,11 @@ DATASETS = {
 # generic dataset -> short source tag stored with each food
 GENERIC_SOURCES = {"sr_legacy": "sr", "foundation": "foundation", "fndds": "fndds"}
 
+# A branded record lists these in order, leaving out trailing nulls: a reader takes a missing
+# field as null (most records have no `precise` or `labelCarbs`).
 BRANDED_FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber",
-                  "serving", "servingUnit", "household", "fdcId", "updatedYear", "precise"]
+                  "serving", "servingUnit", "household", "fdcId", "updatedYear", "precise",
+                  "labelCarbs"]
 GENERIC_FIELDS = ["id", "name", "source", "kcal", "fat", "protein", "carbs", "fiber", "portions"]
 PORTION_FIELDS = ["label", "grams"]
 MAX_PORTIONS = 6
@@ -160,6 +163,15 @@ def clean_fiber(values):
     return False
 
 
+def label_carbs(food):
+    """
+    How the product's label counts carbohydrate: "available" (without fiber) for New Zealand
+    labels, None for US ones, whose total carbohydrate includes fiber. The app shows the label's
+    own numbers from it when the user edits a product to match the package.
+    """
+    return "available" if food.get("marketCountry") == "New Zealand" else None
+
+
 def add_back_nz_fiber(values, food):
     """
     New Zealand labels give carbohydrate without fiber (FSANZ's "available carbohydrate"),
@@ -171,7 +183,7 @@ def add_back_nz_fiber(values, food):
     few that print carbs the US way then get net carbs that are too high: the safe side.)
     True if added.
     """
-    if food.get("marketCountry") != "New Zealand" or values["carbs"] is None or values["fiber"] is None:
+    if label_carbs(food) != "available" or values["carbs"] is None or values["fiber"] is None:
         return False
     values["carbs"] += values["fiber"]
     return True
@@ -536,7 +548,10 @@ def branded_record(food, stats, examples, lab_foods=None):
         food.get("fdcId"),
         updated_year(food),
         precise,
+        label_carbs(food),
     ]
+    while record[-1] is None:   # trailing nulls are left out (see BRANDED_FIELDS)
+        record.pop()
     rank = (
         not food.get("discontinuedDate"),
         iso_date(food.get("modifiedDate")),

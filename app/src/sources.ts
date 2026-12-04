@@ -11,7 +11,7 @@ import { displayName, formatDate, formatGrams, formatKcal } from "./format";
 import type { LabelResult } from "./labelEntry";
 import { createIngredient, type Ingredient, type Source } from "./meal";
 import type { MyProduct } from "./myProducts";
-import { netCarbs, type Basis } from "./nutrition";
+import { netCarbs, type Basis, type LabelCarbs } from "./nutrition";
 import { offPer100, type OffProduct } from "./openFoodFacts";
 
 export const FDC_PAGE = "https://fdc.nal.usda.gov/food-details/{}/nutrients";
@@ -159,9 +159,33 @@ export function factsLine(per100: Per100, amount: number): string {
   return parts.join(" · ");
 }
 
+const FIBER_APART = {
+  usda: "Its label, from New Zealand, lists fiber apart from carbohydrate.",
+  off: "Its barcode is from outside the US and Canada, where labels mostly list fiber apart from carbohydrate.",
+};
+
+/**
+ * A note when fiber was added to a product's carbs because its label lists fiber apart from
+ * carbohydrate (see nutrition.LabelCarbs), so that the carbs here don't look wrong next to the
+ * package; null otherwise. In USDA's data that's a New Zealand label; for Open Food Facts, a
+ * barcode from outside the US and Canada. `compared`: said of Open Food Facts' column when
+ * compared with USDA's values.
+ */
+export function fiberAddedNote(per100: Per100, labelCarbs: LabelCarbs | null, from: "usda" | "off",
+                               compared = false): string | null {
+  if (labelCarbs !== "available" || per100.fiber === null || per100.fiber <= 0) return null;
+  if (compared) {
+    return "Open Food Facts' carbs include its fiber, added because the barcode is from outside the US and Canada, "
+      + "where labels mostly list fiber apart from carbohydrate.";
+  }
+  return `${FIBER_APART[from]} Here the fiber is added to the carbs, as US labels count them, so the label's `
+    + "carbohydrate is the net carbs.";
+}
+
 /**
  * Notes about a USDA product's values that people should know before trusting them: label
- * zeros (labels round anything under 0.5 g per serving down to 0) and lab values used for them.
+ * zeros (labels round anything under 0.5 g per serving down to 0) and lab values used for them,
+ * and fiber added to the carbs from a label that lists it apart.
  */
 export function productNotes(product: BarcodeProduct, labFoodName: string | null = null): string[] {
   const notes: string[] = [];
@@ -180,6 +204,8 @@ export function productNotes(product: BarcodeProduct, labFoodName: string | null
         + `really be up to ${formatGrams(50 / serving)} g per 100 ${product.basis}.`);
     }
   }
+  const fiber = fiberAddedNote(product, product.labelCarbs, "usda");
+  if (fiber !== null) notes.push(fiber);
   return notes;
 }
 

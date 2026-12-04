@@ -7,12 +7,14 @@
  *   - Entries can be inconsistent (per-serving numbers in the per-100 g fields), which the
  *     energy check catches; the app should then ask the user to check the label.
  *   - It answers HTTP 404 for a product it doesn't have.
+ *   - Its "carbohydrates" are mostly the label's own number, which leaves fiber out on labels
+ *     from outside the US and Canada (see offTotalCarbs).
  * Its data is under the Open Database License: the app must credit it (see CLAUDE.md).
  */
 
-import { offCode } from "./barcodes";
+import { barcodeKeys, labelCarbsOf, offCode } from "./barcodes";
 import type { Per100 } from "./foodData";
-import { checkValues, cleanFiber, energyMismatch, type Basis, type Values } from "./nutrition";
+import { checkValues, cleanFiber, energyMismatch, type Basis, type LabelCarbs, type Values } from "./nutrition";
 
 export const OFF_API = "https://world.openfoodfacts.org/api/v2/product/";
 export const OFF_PAGE = "https://world.openfoodfacts.org/product/";
@@ -32,6 +34,11 @@ export interface OffProduct {
   problem: string | null;
   /** The values don't add up (energy far from the 9-4-4 estimate): ask the user to check the label. */
   energyMismatch: boolean;
+  /**
+   * How its label most likely counts carbohydrate, from the barcode: "available" (fiber listed
+   * apart, and added to the carbs here) for barcodes from outside the US and Canada.
+   */
+  labelCarbs: LabelCarbs;
   serving: number | null;
   servingUnit: Basis | null;
   servingText: string | null;   // as Open Food Facts writes it, such as "0.75 cup (170 g)"
@@ -60,26 +67,50 @@ export function offPer100(product: OffProduct): Per100 | null {
   return { kcal: kcal!, fat: fat!, protein: protein!, carbs: carbs!, fiber };   // checkValues filled them in
 }
 
+/**
+ * Open Food Facts' carbohydrate as total carbs (fiber included), as the app counts them. Its
+ * "carbohydrates" field is meant to leave fiber out and "carbohydrates-total" to include it,
+ * but in a sample of 701 cereals and breads (2026-12-04) entries mostly kept the label's own
+ * number in "carbohydrates": the calories of those with barcodes from outside the US and Canada
+ * fit fiber counted apart from it, and of those from the US and Canada, fiber within it.
+ * "carbohydrates-total" was rare, and often held per-serving numbers. So:
+ *   - a total that is "carbohydrates" plus the fiber shows that "carbohydrates" leaves fiber
+ *     out (as in 2 of the 22 US entries that had both);
+ *   - otherwise "carbohydrates" counts as the label printed it, with the fiber added when the
+ *     label most likely lists it apart (`labelCarbs`, from the barcode);
+ *   - "carbohydrates-total" is used only when "carbohydrates" is missing.
+ */
+export function offTotalCarbs(carbs: number | null, total: number | null, fiber: number | null,
+                              labelCarbs: LabelCarbs): number | null {
+  if (carbs === null) return total;
+  if (fiber === null || fiber <= 0) return carbs;
+  if (total !== null && total > carbs && Math.abs(total - carbs - fiber) <= Math.max(1.5, 0.03 * total)) return total;
+  return labelCarbs === "available" ? carbs + fiber : carbs;
+}
+
 /** An API v2 product response as an OffProduct; null when Open Food Facts doesn't have the product. */
 export function parseOffProduct(response: unknown): OffProduct | null {
   const body = response as { status?: unknown; code?: unknown; product?: Record<string, unknown> } | null;
   if (body?.status !== 1 || typeof body.product !== "object" || body.product === null) return null;
   const product = body.product;
+  const code = text(product.code) ?? String(body.code ?? "");
+  const key = barcodeKeys(code)[0];
+  const labelCarbs = key === undefined ? "total" : labelCarbsOf(key);
   const n = (product.nutriments ?? {}) as Record<string, unknown>;
   const kj = finite(n["energy-kj_100g"]) ?? finite(n.energy_100g);   // energy_100g is in kJ
+  const fiber = finite(n.fiber_100g);
   const values: Values = {
     kcal: finite(n["energy-kcal_100g"]) ?? (kj === null ? null : kj / KJ_PER_KCAL),
     fat: finite(n.fat_100g),
     protein: finite(n.proteins_100g),
-    carbs: finite(n.carbohydrates_100g),
-    fiber: finite(n.fiber_100g),
+    carbs: offTotalCarbs(finite(n.carbohydrates_100g), finite(n["carbohydrates-total_100g"]), fiber, labelCarbs),
+    fiber,
   };
   const basis = unit(product.product_quantity_unit) ?? unit(product.serving_quantity_unit);
   const [problem] = Object.values(values).every((value) => value === null)
     ? ["no nutrition facts"]
     : checkValues(values, basis ?? "g");
   if (problem === null) cleanFiber(values);
-  const code = text(product.code) ?? String(body.code ?? "");
   const edited = finite(product.last_modified_t);
   return {
     code,
@@ -89,6 +120,7 @@ export function parseOffProduct(response: unknown): OffProduct | null {
     values,
     problem,
     energyMismatch: problem === null && energyMismatch(values),
+    labelCarbs,
     serving: finite(product.serving_quantity),
     servingUnit: unit(product.serving_quantity_unit),
     servingText: text(product.serving_size),

@@ -6,7 +6,7 @@
  */
 
 import { barcodeKeys } from "./barcodes";
-import type { Basis } from "./nutrition";
+import type { Basis, LabelCarbs } from "./nutrition";
 
 export const FORMAT_VERSION = 1;
 
@@ -49,6 +49,11 @@ export interface BarcodeProduct extends Per100 {
   fdcId: number;
   updatedYear: number | null;        // when the brand owner last updated the label data
   precise: [srLegacyId: number, names: string[]] | null;   // label zeros replaced by lab values
+  /**
+   * "available" when the label lists fiber apart from carbohydrate (New Zealand's; the fiber
+   * is added to the carbs here); null for US labels, and in data built before it was added.
+   */
+  labelCarbs: LabelCarbs | null;
 }
 
 /** A food without a barcode (SR Legacy, Foundation Foods or FNDDS), per 100 g. */
@@ -78,6 +83,7 @@ export function fetchJson(base: string, fetchImpl: typeof fetch = fetch): ReadJs
   };
 }
 
+/** A record by field name; records leave out trailing nulls, so a missing field is null. */
 function zip(fields: readonly string[], row: readonly unknown[]): Record<string, unknown> {
   return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? null]));
 }

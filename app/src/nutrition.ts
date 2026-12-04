@@ -10,6 +10,14 @@ export type Nutrient = (typeof NUTRIENTS)[number];
 export type Values = Record<Nutrient, number | null>;
 export type Basis = "g" | "ml";
 
+/**
+ * How a label counts carbohydrate. "total" includes fiber: US and Canadian labels list fiber
+ * under total carbohydrate. "available" leaves it out: labels in Europe, Australia, New Zealand
+ * and many other places list fiber apart. The app's carbs are always total carbs, as US labels
+ * count them, so fiber listed apart is added to them (as food_data.add_back_nz_fiber does).
+ */
+export type LabelCarbs = "total" | "available";
+
 /** Energy estimated from the macros with the general 9-4-4 factors (missing values count as 0). */
 export function atwaterKcal(values: Values): number {
   return 9 * (values.fat ?? 0) + 4 * ((values.protein ?? 0) + (values.carbs ?? 0));

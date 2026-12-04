@@ -1,27 +1,31 @@
 import { describe, expect, test } from "vitest";
 import { typedCandidates } from "./barcodes";
 import { FoodData, type BarcodeProduct, type GenericFood } from "./foodData";
-import { labelZeroWarning, describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct,
-         fromOffProduct, lookUpBarcode, productNotes } from "./sources";
+import { labelZeroWarning, describeSource, factsLine, fiberAddedNote, fromBarcodeProduct, fromGenericFood, fromLabel,
+         fromMyProduct, fromOffProduct, lookUpBarcode, productNotes } from "./sources";
 import { readLabel, EMPTY_LABEL } from "./labelEntry";
 import type { OffProduct } from "./openFoodFacts";
 
 const FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber", "serving", "servingUnit",
-                "household", "fdcId", "updatedYear", "precise"];
-const ROWS: Record<string, unknown[]> = {
-  "00036000291452": ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024, null],
-  "00075810001257": ["ORGANIC TAMARI", "SAN-J", "g", 56, 0, 11.1, 5.6, null, 18, "g", "1 Tbsp", 2580936, 2023, null],
+                "household", "fdcId", "updatedYear", "precise", "labelCarbs"];
+const ROWS: Record<string, unknown[]> = {   // as the data build writes them, without trailing nulls
+  "00036000291452": ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024],
+  "00075810001257": ["ORGANIC TAMARI", "SAN-J", "g", 56, 0, 11.1, 5.6, null, 18, "g", "1 Tbsp", 2580936, 2023],
   "00044100105401": ["HEAVY CREAM", "HOOD", "ml", 333, 33.3, 2.8, 6.7, 0, 15, "ml", "1 tbsp", 2621971, 2023,
                      [170859, ["protein"]]],
+  // A New Zealand label: 57.6 g carbohydrate and 10.2 g fiber per 100 g, added up by the data build.
+  "09421035970006": ["CERESORGANICS ORGANIC STEEL CUT OATS 800G", "CERESORGANICS", "g", 379, 6.6, 13.2, 67.8, 10.2, 50, "g",
+                     null, 2182689, 2021, null, "available"],
 };
-const product = (key: string) => Object.fromEntries(FIELDS.map((field, i) => [field, ROWS[key][i]])) as unknown as BarcodeProduct;
+const product = (key: string) =>
+  Object.fromEntries(FIELDS.map((field, i) => [field, ROWS[key][i] ?? null])) as unknown as BarcodeProduct;
 
 async function fixture(): Promise<FoodData> {
   const files: Record<string, unknown> = {
     "meta.json": { formatVersion: 1, built: "2026-12-03", sources: {},
                    generic: { file: "generic.json", fields: [], portionFields: [], count: 0 },
-                   barcodes: { dir: "barcodes", keyLength: 14, shardStart: 10, shardEnd: 13, fields: FIELDS, count: 3,
-                               products: 3, files: 3 } },
+                   barcodes: { dir: "barcodes", keyLength: 14, shardStart: 10, shardEnd: 13, fields: FIELDS, count: 4,
+                               products: 4, files: 4 } },
   };
   for (const [key, row] of Object.entries(ROWS)) {
     const path = `barcodes/${key.slice(10, 13)}.json`;
@@ -67,6 +71,7 @@ describe("ingredients from each source", () => {
   test("Open Food Facts, generic foods, labels and saved products", () => {
     const off: OffProduct = {
       code: "0020918515960", name: "Organic Capers", brand: "Laurel Hill", basis: null, problem: null, energyMismatch: false,
+      labelCarbs: "total",
       values: { kcal: 35.7, fat: 0, protein: 0, carbs: 7.14, fiber: 7.14 }, serving: 28, servingUnit: "g",
       servingText: "1 tbsp (28 g)", lastEdited: "2024-10-30", url: "https://world.openfoodfacts.org/product/0020918515960",
     };
@@ -119,6 +124,19 @@ test("notes about label zeros, as lookup_barcode.describe_product", () => {
   expect(productNotes(product("00044100105401"), "Cream, fluid, heavy whipping")).toEqual([
     "The label rounds protein down to 0; these values are USDA's lab measurements for \"Cream, fluid, heavy whipping\"."]);
   expect(productNotes(product("00036000291452"))).toEqual([]);
+});
+
+test("fiber added to the carbs from a label that lists it apart is pointed out", async () => {
+  const oats = (await (await fixture()).findBarcode("9421035970006")).product!;
+  expect(oats.labelCarbs).toBe("available");
+  expect((await (await fixture()).findBarcode("036000291452")).product!.labelCarbs).toBeNull();   // left out: null
+  expect(productNotes(oats)).toEqual(["Its label, from New Zealand, lists fiber apart from carbohydrate. Here the fiber is "
+    + "added to the carbs, as US labels count them, so the label's carbohydrate is the net carbs."]);
+  const biscuits = { kcal: 362, fat: 2, protein: 12, carbs: 79, fiber: 10 };
+  expect(fiberAddedNote(biscuits, "available", "off")).toMatch(/^Its barcode is from outside the US and Canada, where labels/);
+  expect(fiberAddedNote(biscuits, "available", "off", true)).toMatch(/^Open Food Facts' carbs include its fiber/);
+  expect([fiberAddedNote(biscuits, "total", "off"), fiberAddedNote({ ...biscuits, fiber: null }, "available", "usda"),
+          fiberAddedNote(biscuits, null, "usda")]).toEqual([null, null, null]);
 });
 
 test("a light warning when label zeros could add up", () => {

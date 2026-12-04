@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { asPrinted, barcodeKeys, offCode, typedCandidates } from "../barcodes";
+import { asPrinted, barcodeKeys, labelCarbsOf, offCode, typedCandidates } from "../barcodes";
 import { compareWithOff } from "../compare";
 import { searchFoods, type BarcodeProduct, type GenericFood, type Per100 } from "../foodData";
 import { displayName, formatAmount, formatDate, formatGrams, formatKcal, formatRatio } from "../format";
@@ -8,11 +8,11 @@ import { householdAmount } from "../household";
 import { EMPTY_LABEL, labelFormFrom, readLabel, type LabelField, type LabelForm } from "../labelEntry";
 import { foodRatio, type Ingredient } from "../meal";
 import { findMyProduct, saveMyProduct, type MyProduct } from "../myProducts";
-import type { Basis, Nutrient } from "../nutrition";
+import type { Basis, LabelCarbs, Nutrient } from "../nutrition";
 import { fetchOffProduct, offPer100, type OffProduct } from "../openFoodFacts";
 import { CAMERA_MESSAGES, cameraError, cameraProblem, CameraScanner } from "../scanner";
 import {
-  describeSource, factsLine, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
+  describeSource, factsLine, fiberAddedNote, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
   joinWords, lookUpBarcode, productNotes, type BarcodeLookup,
 } from "../sources";
 import { focusLost, useFocusIfLost, useGenericFoods, type FoodDataState } from "./hooks";
@@ -235,7 +235,9 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
     ? `${printed(key)} isn't in the USDA data.`
     : `That isn't in the USDA data. It's probably missing ${guessed.added}, so the full barcode is most likely ${guessed.code}.`;
 
-  const fromScratch = (key: string | null) => onEnterLabel(EMPTY_LABEL, key);
+  // A new product's label most likely counts carbohydrate as labels where its barcode is from do.
+  const fromScratch = (key: string | null) =>
+    onEnterLabel({ ...EMPTY_LABEL, labelCarbs: key === null ? "total" : labelCarbsOf(key) }, key);
 
   return (
     <div className="barcode-tab">
@@ -297,7 +299,8 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
             netCarbs={netCarbs}
             onAdd={() => onAdd(fromMyProduct(state.key, state.product))}
             onEdit={() => onEnterLabel(labelFormFrom(state.product.name, state.product.brand, state.product.per100,
-                                                     state.product.basis, state.product.serving), state.key)}
+                                                     state.product.basis, state.product.serving,
+                                                     state.product.labelCarbs ?? "total"), state.key)}
           />
         )}
         {state.kind === "usda" && (
@@ -461,17 +464,17 @@ function CameraView({ onCode, onClose }: { onCode: (code: string) => void; onClo
 function usdaLabelForm(product: BarcodeProduct): LabelForm {
   const serving = product.serving !== null && product.servingUnit === product.basis ? product.serving : null;
   return labelFormFrom(displayName(product.name), product.brand === null ? null : displayName(product.brand), product,
-                       product.basis, serving);
+                       product.basis, serving, product.labelCarbs ?? "total");
 }
 
 function offLabelForm(product: OffProduct, basis: Basis | null): LabelForm {
   const unit = basis ?? "g";
   const per100 = offPer100(product);
   if (per100 === null) {
-    return { ...EMPTY_LABEL, name: product.name ?? "", brand: product.brand ?? "", unit };
+    return { ...EMPTY_LABEL, name: product.name ?? "", brand: product.brand ?? "", unit, labelCarbs: product.labelCarbs };
   }
   const serving = product.serving !== null && product.servingUnit === unit ? product.serving : null;
-  return labelFormFrom(product.name ?? "", product.brand, per100, unit, serving);
+  return labelFormFrom(product.name ?? "", product.brand, per100, unit, serving, product.labelCarbs);
 }
 
 function Facts({ per100, basis, serving, servingLabel, netCarbs }: {
@@ -631,6 +634,7 @@ function OffComparison({ usda, off, netCarbs, valuesFrom, onChoose }: {
   }
   const show = (nutrient: Nutrient, value: number | null) =>
     value === null ? "–" : nutrient === "kcal" ? formatKcal(value) : `${formatGrams(value)} g`;
+  const fiberAdded = fiberAddedNote(offValues, off.labelCarbs, "off", true);
   return (
     <section className="comparison" aria-labelledby="compare-title">
       <h4 id="compare-title">Compared with Open Food Facts</h4>
@@ -695,6 +699,7 @@ function OffComparison({ usda, off, netCarbs, valuesFrom, onChoose }: {
           />
         </>
       )}
+      {fiberAdded !== null && <p className="muted">{fiberAdded}</p>}
       {off.energyMismatch && (
         <p className="warning">Open Food Facts' values don't add up: the calories don't fit the fat, protein and carbs.</p>
       )}
@@ -775,6 +780,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
     );
   }
   const serving = product.serving !== null && product.servingUnit === basis ? product.serving : null;
+  const fiberAdded = fiberAddedNote(per100, product.labelCarbs, "off");
   return (
     <article className="product" aria-label={name}>
       <CardTitle>{name}</CardTitle>
@@ -793,6 +799,7 @@ function OffCard({ code, product, netCarbs, onAdd, onEdit }: {
         </fieldset>
       )}
       <Facts per100={per100} basis={basis} serving={serving} servingLabel={null} netCarbs={netCarbs} />
+      {fiberAdded !== null && <p className="note">{fiberAdded}</p>}
       {product.energyMismatch && (
         <p className="warning">
           These values don't add up: the calories don't fit the fat, protein and carbs. Check them against your package,
@@ -916,12 +923,19 @@ function GenericChoice({ food, netCarbs, onAdd, onBack }: {
 
 // ----------------------------------------------------------------------------- label
 
-const LABEL_FIELDS: [LabelField, string, string][] = [
+/** The label's numbers, named as the label names them. */
+const labelFields = (labelCarbs: LabelCarbs): [LabelField, string, string][] => [
   ["kcal", "Calories", "kcal"],
   ["fat", "Total fat", "g"],
   ["protein", "Protein", "g"],
-  ["carbs", "Total carbohydrate", "g"],
+  ["carbs", labelCarbs === "total" ? "Total carbohydrate" : "Carbohydrate", "g"],
   ["fiber", "Dietary fiber (optional)", "g"],
+];
+
+/** How labels list fiber: within the total carbohydrate, or apart from it (see nutrition.LabelCarbs). */
+const LABEL_CARBS: [LabelCarbs, string][] = [
+  ["total", "Part of the total carbohydrate (US and Canada)"],
+  ["available", "Listed apart from the carbohydrate (Europe, Australia, New Zealand)"],
 ];
 
 function LabelTab({ initial, barcodeKey, onAdd }: {
@@ -948,7 +962,7 @@ function LabelTab({ initial, barcodeKey, onAdd }: {
     if (barcodeKey !== null) {
       saveMyProduct(localStorage, barcodeKey, {
         name: form.name.trim(), brand: form.brand.trim() === "" ? null : form.brand.trim(), basis: result.basis,
-        per100: result.per100!, serving: result.serving,
+        per100: result.per100!, serving: result.serving, labelCarbs: form.labelCarbs,
       });
     }
     onAdd(fromLabel(form.name, form.brand, result, barcodeKey));
@@ -1016,9 +1030,23 @@ function LabelTab({ initial, barcodeKey, onAdd }: {
           </p>
         )}
       </div>
+      {/* Before the numbers, so that the carbohydrate's name matches the label's as it's typed. */}
+      <fieldset className="field">
+        <legend>Fiber on the label</legend>
+        {LABEL_CARBS.map(([style, text]) => (
+          <label className="choice" key={style}>
+            <input type="radio" name="label-carbs" checked={form.labelCarbs === style}
+                   onChange={() => setForm((current) => ({ ...current, labelCarbs: style }))} />
+            {text}
+          </label>
+        ))}
+        {form.labelCarbs === "available" && (
+          <p className="muted">The fiber is added to the carbs, as US labels count them.</p>
+        )}
+      </fieldset>
       <fieldset className="field">
         <legend>Per serving, as the label shows it</legend>
-        {LABEL_FIELDS.map(([field, text, unit]) => input(field, text, unit, { inputMode: "decimal" }))}
+        {labelFields(form.labelCarbs).map(([field, text, unit]) => input(field, text, unit, { inputMode: "decimal" }))}
         <p className="muted">"&lt;1 g" can be typed as it is; it counts as 0.5 g.</p>
       </fieldset>
       {usable && result.notes.map((note) => <p className="note" key={note}>{note}</p>)}

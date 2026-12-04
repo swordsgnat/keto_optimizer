@@ -1,11 +1,13 @@
 /**
  * "Enter from label": values typed from a nutrition label, per serving, turned into values
  * per 100 g (or 100 ml) and checked like the food data. In the kitchen check, 2 of 25
- * products were in neither USDA's data nor Open Food Facts, so this is a main path.
+ * products were in neither USDA's data nor Open Food Facts, so this is a main path. Labels
+ * that list fiber apart from carbohydrate (Europe, Australia, New Zealand) are read as such:
+ * their fiber is added to the carbs, as US labels count them.
  */
 
 import type { Per100 } from "./foodData";
-import { atwaterKcal, checkValues, energyMismatch, type Basis, type Values } from "./nutrition";
+import { atwaterKcal, checkValues, energyMismatch, type Basis, type LabelCarbs, type Values } from "./nutrition";
 import { formatAmount, formatGrams, formatKcal } from "./format";
 
 export interface LabelForm {
@@ -16,14 +18,15 @@ export interface LabelForm {
   kcal: string;         // per serving, as typed (blank: not given)
   fat: string;
   protein: string;
-  carbs: string;        // total carbohydrate
+  carbs: string;        // carbohydrate as the label prints it (total carbohydrate on US labels)
   fiber: string;        // blank: not given
+  labelCarbs: LabelCarbs;   // whether the label's carbohydrate includes the fiber ("total") or not
 }
 
 export type LabelField = keyof LabelForm;
 
 export const EMPTY_LABEL: LabelForm = {
-  name: "", brand: "", serving: "", unit: "g", kcal: "", fat: "", protein: "", carbs: "", fiber: "",
+  name: "", brand: "", serving: "", unit: "g", kcal: "", fat: "", protein: "", carbs: "", fiber: "", labelCarbs: "total",
 };
 
 export interface LabelNumber {
@@ -63,12 +66,16 @@ const MACROS = ["fat", "protein", "carbs"] as const;
 const NAMES: Record<"kcal" | "fat" | "protein" | "carbs" | "fiber", string> = {
   kcal: "calories", fat: "fat", protein: "protein", carbs: "total carbs", fiber: "fiber",
 };
+/** The names for a label that lists fiber apart from carbohydrate. */
+const NAMES_FIBER_APART = { ...NAMES, carbs: "carbohydrate" };
 
 /** Check a label form and work out its values per 100 g or 100 ml. */
 export function readLabel(form: LabelForm): LabelResult {
   const errors: Partial<Record<LabelField, string>> = {};
   const notes: string[] = [];
   const basis = form.unit;
+  const apart = form.labelCarbs === "available";
+  const names = apart ? NAMES_FIBER_APART : NAMES;
   const result = (per100: Per100 | null, serving: number | null, warning: string | null = null): LabelResult =>
     ({ errors, per100, basis, serving, notes, warning });
 
@@ -85,23 +92,25 @@ export function readLabel(form: LabelForm): LabelResult {
     if (parsed === "invalid") {
       errors[name] = name === "kcal" ? "Enter a number, such as 120." : "Enter a number, such as 5 or <1.";
     } else if (parsed === null) {
-      if ((MACROS as readonly string[]).includes(name)) errors[name] = `Enter the ${NAMES[name]} (0 if the label says 0).`;
+      if ((MACROS as readonly string[]).includes(name)) errors[name] = `Enter the ${names[name]} (0 if the label says 0).`;
     } else {
       perServing[name] = parsed.value;
-      if (parsed.lessThan) notes.push(`${NAMES[name][0].toUpperCase()}${NAMES[name].slice(1)} "${form[name].trim()}" counts as ${formatGrams(parsed.value)} ${name === "kcal" ? "kcal" : "g"}.`);
+      if (parsed.lessThan) notes.push(`${names[name][0].toUpperCase()}${names[name].slice(1)} "${form[name].trim()}" counts as ${formatGrams(parsed.value)} ${name === "kcal" ? "kcal" : "g"}.`);
     }
   }
-  if (perServing.fiber !== null && perServing.carbs !== null && perServing.fiber > perServing.carbs + 0.5) {
+  if (!apart && perServing.fiber !== null && perServing.carbs !== null && perServing.fiber > perServing.carbs + 0.5) {
     errors.fiber = "Fiber can't be more than total carbs (fiber is part of the carbs on the label).";
   }
   if (Object.keys(errors).length > 0 || serving === null || serving === "invalid") return result(null, null);
 
+  // Total carbs, as the app counts them: fiber listed apart is added to the label's carbohydrate.
+  perServing.carbs = perServing.carbs! + (apart ? perServing.fiber ?? 0 : 0);
   const factor = 100 / serving.value;
   const values: Values = {
     kcal: perServing.kcal === null ? null : perServing.kcal * factor,
     fat: perServing.fat! * factor,
     protein: perServing.protein! * factor,
-    carbs: perServing.carbs! * factor,
+    carbs: perServing.carbs * factor,
     fiber: perServing.fiber === null ? null : perServing.fiber * factor,
   };
   const [problem, repairs] = checkValues(values, basis);
@@ -127,14 +136,18 @@ export function readLabel(form: LabelForm): LabelResult {
   return result(per100, serving.value, warning);
 }
 
-/** A label form filled from values per 100 (for "edit to match my package"), per the given serving. */
+/**
+ * A label form filled from values per 100 (for "edit to match my package"), per the given
+ * serving, with the carbohydrate as a label of the given kind prints it.
+ */
 export function labelFormFrom(name: string, brand: string | null, per100: Per100, basis: Basis,
-                              serving: number | null): LabelForm {
+                              serving: number | null, labelCarbs: LabelCarbs = "total"): LabelForm {
   const size = serving !== null && serving > 0 ? serving : 100;
   const show = (value: number | null) => (value === null ? "" : formatGrams((value * size) / 100));
+  const carbs = labelCarbs === "available" && per100.fiber !== null ? Math.max(0, per100.carbs - per100.fiber) : per100.carbs;
   return {
     name, brand: brand ?? "", serving: formatAmount(size), unit: basis,
     kcal: formatKcal((per100.kcal * size) / 100), fat: show(per100.fat), protein: show(per100.protein),
-    carbs: show(per100.carbs), fiber: show(per100.fiber),
+    carbs: show(carbs), fiber: show(per100.fiber), labelCarbs,
   };
 }

@@ -16,8 +16,8 @@ test("saved products are found by any of a barcode's keys, first key first", () 
   saveMyProduct(store, "00000001234565", { ...SKYR, name: "Other" }, new Date("2026-12-03T12:00:00Z"));
   expect(findMyProduct(store, ["00000000000000", "00898248001640"])).toEqual(["00898248001640", { ...SKYR, saved: "2026-12-03" }]);
   expect(findMyProduct(store, ["00000001234565", "00898248001640"])![1].name).toBe("Other");
-  saveMyProduct(store, "00898248001640", { ...SKYR, serving: 150 }, new Date("2026-12-04T12:00:00Z"));
-  expect(loadMyProducts(store)["00898248001640"]).toMatchObject({ serving: 150, saved: "2026-12-04" });
+  saveMyProduct(store, "00898248001640", { ...SKYR, serving: 150, labelCarbs: "available" }, new Date("2026-12-04T12:00:00Z"));
+  expect(loadMyProducts(store)["00898248001640"]).toMatchObject({ serving: 150, saved: "2026-12-04", labelCarbs: "available" });
 });
 
 test("damaged storage reads as no products", () => {

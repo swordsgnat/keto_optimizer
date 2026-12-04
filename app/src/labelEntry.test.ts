@@ -52,6 +52,36 @@ describe("readLabel", () => {
 test("a form filled per serving from values per 100", () => {
   const form = labelFormFrom("Sour Cream", "Ahold", { kcal: 200, fat: 16.67, protein: 3.33, carbs: 6.67, fiber: null }, "g", 30);
   expect(form).toEqual({ name: "Sour Cream", brand: "Ahold", serving: "30", unit: "g", kcal: "60", fat: "5", protein: "1",
-                         carbs: "2", fiber: "" });
+                         carbs: "2", fiber: "", labelCarbs: "total" });
   expect(labelFormFrom("Oil", null, { kcal: 884, fat: 100, protein: 0, carbs: 0, fiber: 0 }, "ml", null).serving).toBe("100");
+});
+
+describe("labels that list fiber apart from carbohydrate (Europe, Australia, New Zealand)", () => {
+  // Wheat biscuits with a UK label, per 2-biscuit serving of 37.5 g: carbohydrate 25.9 g, fibre 3.8 g.
+  const BISCUITS: LabelForm = { ...EMPTY_LABEL, name: "Wheat biscuits", serving: "37.5", kcal: "136", fat: "0.8",
+                                protein: "4.5", carbs: "25.9", fiber: "3.8", labelCarbs: "available" };
+
+  test("the fiber is added to the carbs, as US labels count them", () => {
+    const result = readLabel(BISCUITS);
+    expect(result.errors).toEqual({});
+    expect(result.per100!.carbs).toBeCloseTo((25.9 + 3.8) / 0.375, 6);
+    expect(result.per100!.fiber).toBeCloseTo(3.8 / 0.375, 6);
+    expect(result.warning).toBeNull();
+    expect(readLabel({ ...BISCUITS, fiber: "" }).per100!.carbs).toBeCloseTo(25.9 / 0.375, 6);   // no fiber listed
+  });
+
+  test("fiber can be more than the carbohydrate, and the carbohydrate is named as on the label", () => {
+    expect(readLabel({ ...BISCUITS, carbs: "1", fiber: "5" }).errors).toEqual({});
+    expect(readLabel({ ...BISCUITS, labelCarbs: "total", carbs: "1", fiber: "5" }).errors.fiber).toBeDefined();
+    expect(readLabel({ ...BISCUITS, carbs: "" }).errors.carbs).toBe("Enter the carbohydrate (0 if the label says 0).");
+    expect(readLabel({ ...BISCUITS, carbs: "<1" }).notes).toEqual(['Carbohydrate "<1" counts as 0.5 g.']);
+  });
+
+  test("a form shows the carbohydrate without the fiber, and reads back the same", () => {
+    const per100 = { kcal: 362, fat: 2, protein: 12, carbs: 79, fiber: 10 };
+    const form = labelFormFrom("Wheat biscuits", null, per100, "g", 37.5, "available");
+    expect([form.carbs, form.fiber, form.labelCarbs]).toEqual(["26", "3.8", "available"]);   // (79 - 10) × 0.375 = 25.9
+    expect(readLabel(form).per100!.carbs).toBeCloseTo((26 + 3.8) / 0.375, 6);
+    expect(labelFormFrom("Wheat biscuits", null, per100, "g", 37.5).carbs).toBe("30");     // a US label's total
+  });
 });

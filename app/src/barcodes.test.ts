@@ -12,6 +12,8 @@ import {
   expandUpcE,
   gtinCheckDigit,
   isValidGtin,
+  labelCarbsOf,
+  northAmerican,
   offCode,
   typedCandidates,
 } from "./barcodes";
@@ -58,6 +60,14 @@ describe("the same results as the Python", () => {
     expect(["00036000291452", "04006381333931", "00000096385074", "10036000291459", "00000001234565"].map(offCode))
       .toEqual(["0036000291452", "4006381333931", "96385074", "10036000291459", "01234565"]);
   });
+});
+
+test("barcodes from the US and Canada, whose labels count fiber in the total carbohydrate", () => {
+  const ours = ["00036000291452", "10036000291459", "07541234567899", "00000001234565"];   // UPC-A, its case, Canada, UPC-E
+  const others = ["04006381333931", "05010029000061", "07501000111510", "09421035970006", "00000096385074"];   // Germany,
+  expect(ours.map(northAmerican)).toEqual([true, true, true, true]);              // UK, Mexico, New Zealand, an EAN-8
+  expect(others.map(northAmerican)).toEqual([false, false, false, false, false]);
+  expect([labelCarbsOf("00036000291452"), labelCarbsOf("05010029000061")]).toEqual(["total", "available"]);
 });
 
 test("a scanned UPC-A shows as the 12 digits on the package", () => {

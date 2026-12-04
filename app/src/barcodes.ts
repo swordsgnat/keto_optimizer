@@ -5,6 +5,8 @@
  * identical results; the shared cases are in test_vectors/barcodes.json.
  */
 
+import type { LabelCarbs } from "./nutrition";
+
 const DIGITS = /^[0-9]+$/;
 
 function onlyDigits(raw: unknown): string {
@@ -92,6 +94,26 @@ export function digitsAdded(raw: unknown, code: string): string {
 export function offCode(key: string): string {
   if (key[0] !== "0") return key;
   return key.startsWith("000000") ? key.slice(6) : key.slice(1);
+}
+
+/**
+ * Whether a barcode (a 14-digit key) was issued in the US or Canada: GS1 prefixes 000–139 and
+ * 754–755, which take in every UPC-A code. An 8-digit code counts by its own first digits, as
+ * UPC-E codes start with 0 or 1 and EAN-8 codes from elsewhere don't.
+ */
+export function northAmerican(key: string): boolean {
+  const code = offCode(key);   // 13 digits, 8 for an EAN-8 or UPC-E, 14 for a case code
+  const prefix = Number((code.length === 14 ? code.slice(1) : code).slice(0, 3));
+  return prefix <= 139 || prefix === 754 || prefix === 755;
+}
+
+/**
+ * How the label of a product with this barcode most likely counts carbohydrate: as total
+ * carbohydrate in the US and Canada, with fiber apart elsewhere (see nutrition.LabelCarbs).
+ * A product sold far from where its barcode was issued can have the other kind of label.
+ */
+export function labelCarbsOf(key: string): LabelCarbs {
+  return northAmerican(key) ? "total" : "available";
 }
 
 /**

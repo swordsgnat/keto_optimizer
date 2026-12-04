@@ -6,7 +6,7 @@
 
 import type { Per100 } from "./foodData";
 import { localDate } from "./format";
-import type { Basis } from "./nutrition";
+import type { Basis, LabelCarbs } from "./nutrition";
 
 export interface MyProduct {
   name: string;
@@ -15,6 +15,8 @@ export interface MyProduct {
   per100: Per100;
   serving: number | null;
   saved: string;   // date on the device's calendar, YYYY-MM-DD
+  /** How its label counts carbohydrate, to show it that way when edited (missing before 4 Dec 2026: "total"). */
+  labelCarbs?: LabelCarbs;
 }
 
 const STORAGE_KEY = "keto-balance/products/v1";

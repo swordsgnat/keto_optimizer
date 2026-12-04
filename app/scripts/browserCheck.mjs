@@ -97,7 +97,8 @@ try {
 
   // Open Food Facts: the check answers the requests itself, so nothing is sent (with --off, all
   // but those for these products). Its heavy cream has the label's 0 g carbs, where USDA's has
-  // 1 g per tablespoon; the other two products aren't in USDA's data.
+  // 1 g per tablespoon; the other products aren't in USDA's data. The wheat biscuits have a
+  // made-up UK barcode and a UK label's values, with fiber apart from carbohydrate.
   const OFF_PRODUCTS = {
     "0044100105401": { product_name: "Heavy Cream", brands: "Hood", product_quantity_unit: "ml",
       serving_size: "1 tbsp (15 ml)", serving_quantity: "15", serving_quantity_unit: "ml", last_modified_t: 1735689600,
@@ -106,6 +107,9 @@ try {
       serving_size: "1 tsp (5 g)", serving_quantity: "5", serving_quantity_unit: "g", last_modified_t: 1735689600,
       nutriments: { "energy-kcal_100g": 20, fat_100g: 0.5, proteins_100g: 1, carbohydrates_100g: 3, fiber_100g: 1 } },
     "0801152841325": null,   // not there either
+    "5010029000061": { product_name: "Wheat Biscuits", brands: "Test answer", product_quantity_unit: "g",
+      serving_size: "2 biscuits (37.5 g)", serving_quantity: "37.5", serving_quantity_unit: "g", last_modified_t: 1735689600,
+      nutriments: { "energy-kcal_100g": 362, fat_100g: 2, proteins_100g: 12, carbohydrates_100g: 69, fiber_100g: 10 } },
     [CAMERA_CODE]: null,     // the tortillas, compared in the keyboard steps
   };
   const offAsked = [];
@@ -164,6 +168,23 @@ try {
   });
   await check("a barcode in neither offers the label", `$text(".barcode-tab button", "Enter from the label")`);
   await accessible("a barcode in neither");
+  await step("a label that lists fiber apart from carbohydrate", async () => {
+    await b.evaluate(`$type("#barcode-digits", "5010029000061")`);
+    await b.evaluate(`$click(".inline-form button[type=submit]")`);
+    await b.waitFor(`${text(".product h3")} === "Wheat Biscuits"`, "Open Food Facts' product");
+  });
+  await check("its fiber is added to the carbs, and the card says why",
+              `${text(".product .facts")}.includes("carbs 79 g") && ${text(".product .note")}.includes("outside the US and Canada")`);
+  await b.evaluate(`$click(".product .actions button", "Edit to match my package")`);
+  await b.waitFor("document.querySelector('#label-carbs')", "the label form");
+  await check("its label form shows the carbohydrate as the label does",
+              `$text("label.choice", "Listed apart").querySelector("input").checked && document.querySelector("#label-carbs").value === "26"`
+              + ` && ${text("label[for=label-carbs]")} === "Carbohydrate" && ${text(".label-tab")}.includes("The fiber is added to the carbs")`);
+  await b.shot("02d-fiber-apart", { full: false });
+  await accessible("a label that lists fiber apart");
+  await b.evaluate(`$text("label.choice", "Part of the total").querySelector("input").click(); true`);
+  await b.waitFor(`${text("label[for=label-carbs]")} === "Total carbohydrate"`, "the US label's name");
+  await check("choosing a US label keeps the numbers typed", `document.querySelector("#label-carbs").value === "26"`);
   await b.evaluate(`$click(".close")`);
   await b.waitFor("!document.querySelector('dialog[open]')", "the sheet to close");
 

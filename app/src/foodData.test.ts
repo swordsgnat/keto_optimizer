@@ -6,11 +6,11 @@
 
 import { describe, expect, test, vi } from "vitest";
 import { fetchJson, FoodData, searchFoods, type GenericFood } from "./foodData";
-import { fetchOffProduct, parseOffProduct } from "./openFoodFacts";
+import { fetchOffProduct, offTotalCarbs, parseOffProduct } from "./openFoodFacts";
 
 const FIELDS = ["name", "brand", "basis", "kcal", "fat", "protein", "carbs", "fiber", "serving", "servingUnit",
-                "household", "fdcId", "updatedYear", "precise"];
-const CREAM = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024, null];
+                "household", "fdcId", "updatedYear", "precise", "labelCarbs"];
+const CREAM = ["HEAVY CREAM", "DAIRY", "ml", 340, 36, 2, 3, 0, 15, "ml", "1 Tbsp", 9, 2024];   // trailing nulls left out
 const OTHER = ["UPC-E PRODUCT", null, "g", 100, 5, 5, 5, null, 30, "g", null, 6, 2021, null];
 
 const FILES: Record<string, unknown> = {
@@ -39,7 +39,7 @@ describe("FoodData", () => {
     const match = await data.findBarcode("36000291452");   // leading zero dropped
     expect(match.key).toBe("00036000291452");
     expect(match.product).toMatchObject({ name: "HEAVY CREAM", brand: "DAIRY", basis: "ml", fat: 36, serving: 15,
-                                          household: "1 Tbsp", updatedYear: 2024, precise: null });
+                                          household: "1 Tbsp", updatedYear: 2024, precise: null, labelCarbs: null });
   });
 
   test("an 8-digit code tries EAN-8, then UPC-E", async () => {
@@ -119,6 +119,27 @@ describe("Open Food Facts", () => {
     const skyr = parseOffProduct(product({ product_quantity_unit: "g", serving_quantity: 170,
       nutriments: { "energy-kcal_100g": 100, fat_100g: 7, proteins_100g: 18, carbohydrates_100g: 8, fiber_100g: 0 } }))!;
     expect([skyr.problem, skyr.energyMismatch]).toEqual([null, true]);
+  });
+
+  test("labels from outside the US and Canada list fiber apart: it's added to the carbs", () => {
+    // Wheat biscuits with a UK label (a made-up UK barcode): carbohydrate 69 g and fibre 10 g per 100 g.
+    const biscuits = parseOffProduct(product({ code: "5010029000061", product_quantity_unit: "g",
+      nutriments: { "energy-kcal_100g": 362, fat_100g: 2, proteins_100g: 12, carbohydrates_100g: 69, fiber_100g: 10 } }))!;
+    expect(biscuits.labelCarbs).toBe("available");
+    expect(biscuits.values).toMatchObject({ carbs: 79, fiber: 10 });
+    expect([biscuits.problem, biscuits.energyMismatch]).toEqual([null, false]);
+  });
+
+  test("a US entry's carbohydrates are the label's total, unless its total shows they leave fiber out", () => {
+    // Rolled oats from the sample of Open Food Facts entries: 67.5 g total carbohydrate, 10 g fiber.
+    const oats = (nutriments: Record<string, number>) => parseOffProduct(product({ code: "0196633951977",
+      product_quantity_unit: "g", nutriments: { "energy-kcal_100g": 375, fat_100g: 6.25, proteins_100g: 12.5, ...nutriments } }))!;
+    expect(oats({ carbohydrates_100g: 67.5, fiber_100g: 10 })).toMatchObject({ labelCarbs: "total", values: { carbs: 67.5 } });
+    expect(oats({ carbohydrates_100g: 58, "carbohydrates-total_100g": 67.5, fiber_100g: 10 }).values.carbs).toBe(67.5);
+    expect(oats({ carbohydrates_100g: 67.5, "carbohydrates-total_100g": 27, fiber_100g: 10 }).values.carbs).toBe(67.5);   // per serving
+    expect(oats({ "carbohydrates-total_100g": 67.5, fiber_100g: 10 }).values.carbs).toBe(67.5);
+    expect(offTotalCarbs(58, 67.5, 10, "available")).toBe(67.5);   // the total agrees with the fiber added
+    expect(offTotalCarbs(5, null, null, "available")).toBe(5);      // no fiber listed: nothing to add
   });
 
   test("energy in kilojoules only, numbers as text, and no nutrition facts", () => {
