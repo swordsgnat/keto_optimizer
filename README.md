@@ -80,7 +80,7 @@ cd ..
 
 ## Running the web app
 
-The meal builder works in a browser: add ingredients by scanning barcodes with the camera or typing their digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks; products USDA does have can be compared with Open Food Facts' entry, which points out values that would print differently on a label, and either set of values used. When a product is used well beyond its serving and its label shows zeros, which can hide real amounts, the user can pick the same kind of food from USDA's lab-measured foods to fill them in. The meal is kept on the device between visits, and meals can be saved by name and opened again.
+The meal builder works in a browser: add ingredients by scanning barcodes with the camera or typing their digits, by searching foods without a barcode, or by typing the values from a label; watch the meal's ratio against the goal; and press Balance for up to three suggested sets of amounts, or a plain explanation of why the goal can't be reached. Each ingredient can be kept as it is, preferred more or less, or limited, and the whole meal can have limits for calories, protein, carbs and fat, which Balance meets as well. When a product's label data doesn't match the package, "Edit to match my package" saves the user's values on the device, and the barcode finds them next time. Barcodes that USDA doesn't have can be looked up on Open Food Facts, only when the user asks; products USDA does have can be compared with Open Food Facts' entry, which points out values that would print differently on a label, and either set of values used. When a product is used well beyond its serving and its label shows zeros, which can hide real amounts, the user can pick the same kind of food from USDA's lab-measured foods to fill them in. The meal is kept on the device between visits, and meals can be saved by name and opened again.
 
 Build the food data first (see below), then, in `app/`:
 
@@ -156,7 +156,7 @@ python -m unittest discover -s Food_Data
 
 The web app runs in a browser, scans barcodes with the camera, saves meals, and can be installed and used offline (see "Running the web app"). Still to come:
 
-- Optional goals for calories, protein and carbohydrates, household measures and day plans, kept out of the way until needed.
+- Household measures and day plans, kept out of the way until needed.
 - Polish, accessibility checks, testing with users, and a public release.
 
 ## Data sources

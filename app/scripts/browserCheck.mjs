@@ -210,6 +210,24 @@ try {
   await check("badges show the choices", `${text(".ingredients")}.includes("Kept as is") && ${text(".ingredients")}.includes("Prefer less")`);
   await b.shot("09-preferences");
 
+  const kcalMax = `document.querySelector('[aria-label="Calories, at most (kcal)"]')`;
+  await step("limits for the meal", async () => {
+    await b.evaluate(`$click(".gauge-goal")`);
+    await b.waitFor("document.querySelector('.goals')", "goals");
+    await b.evaluate(`$click(".goals .link-button", "Limits for calories")`);
+    await b.waitFor(kcalMax, "the limits");
+    await b.evaluate(`$type(${kcalMax}, "200")`);
+    await b.evaluate(`$click("button.balance")`);
+    await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
+  });
+  await check("the limit shows next to the meal's calories", `${text(".gauge-totals .outside")}.includes("kcal (at most 200)")`);
+  await check("Balance explains the limit in the way",
+              `${text(".problem")}.includes("not within every limit") && ${text(".problem")}.includes("Calories of at most 200 kcal")`);
+  await b.shot("09b-meal-limits");
+  await b.evaluate(`$type(${kcalMax}, "")`);
+  await b.waitFor("!document.querySelector('.gauge-totals .outside') && !document.querySelector('.problem')", "the limit cleared");
+  await b.evaluate(`$click("button", "Done")`);
+
   await step("label entry", async () => {
     await b.evaluate(`$click("button", "Add an ingredient")`);
     await b.waitFor("document.querySelector('dialog[open]')", "sheet");

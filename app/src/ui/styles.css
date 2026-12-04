@@ -272,7 +272,7 @@ legend {
   margin-bottom: 0.9rem;
 }
 
-.field > label:not(.choice) {
+.field > label:where(:not(.choice)) {
   display: block;
   font-weight: 600;
   margin-bottom: 0.25rem;
@@ -788,4 +788,37 @@ ul.plain {
 
 .precise-match input[type="search"] {
   width: 100%;
+}
+
+/* limits for the whole meal */
+
+.meal-limits table {
+  border-collapse: collapse;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.meal-limits th,
+.meal-limits td {
+  padding: 0.2rem 0.35rem 0.2rem 0;
+  text-align: left;
+}
+
+.meal-limits thead th {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.meal-limits th[scope="row"] {
+  font-weight: normal;
+  padding-right: 0.75rem;
+}
+
+.meal-limits input {
+  width: 5.5rem;
+  text-align: right;
+}
+
+.gauge-totals .outside {
+  color: var(--warn);
+  font-weight: 600;
 }

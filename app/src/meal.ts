@@ -4,7 +4,7 @@
  * library. Also turns the meal into Balance's input, and keeps it on the device.
  */
 
-import { Meal, type MealInput, type Suggestion } from "./ketoBalance";
+import { LIMITS, Meal, MealError, type LimitName, type MealInput, type Suggestion } from "./ketoBalance";
 import type { Per100 } from "./foodData";
 import { netCarbs, type Basis } from "./nutrition";
 
@@ -50,6 +50,19 @@ export interface Goals {
   ratio: number;
   /** Count net carbs (total minus fiber); false counts total carbs. */
   netCarbs: boolean;
+  /** Optional limits for the whole meal, which Balance meets as well. */
+  limits?: MealLimits;
+}
+
+/** [at least, at most] for the whole meal (null: no limit); carbs are counted as the goals say. */
+export type MealLimits = Partial<Record<LimitName, [min: number | null, max: number | null]>>;
+
+/** The limits that are set (at least one side), in Balance's order. */
+export function limitsSet(limits: MealLimits | undefined): [LimitName, [number | null, number | null]][] {
+  return LIMITS.flatMap((name) => {
+    const bounds = limits?.[name];
+    return bounds !== undefined && (bounds[0] !== null || bounds[1] !== null) ? [[name, bounds]] : [];
+  });
 }
 
 export interface MealState {
@@ -137,7 +150,11 @@ export function toMealInput(meal: MealState): MealInput {
       locked: item.locked,
       like: item.like,
     })),
-    goals: { ratio: meal.goals.ratio, netCarbs: meal.goals.netCarbs },
+    goals: {
+      ratio: meal.goals.ratio,
+      netCarbs: meal.goals.netCarbs,
+      ...(limitsSet(meal.goals.limits).length > 0 ? { limits: Object.fromEntries(limitsSet(meal.goals.limits)) } : {}),
+    },
     step: STEP,
   };
 }
@@ -147,7 +164,7 @@ export function suggestionAmounts(ids: readonly string[], suggestion: Suggestion
   return ids.map((id, i) => [id, suggestion.amounts[i]]);
 }
 
-export type MealStatus = "empty" | "no-ratio" | "below" | "above" | "outside-limits" | "on-target";
+export type MealStatus = "empty" | "no-ratio" | "check-limits" | "below" | "above" | "outside-limits" | "on-target";
 
 export interface MealSummary {
   kcal: number;
@@ -169,8 +186,10 @@ export function summarize(meal: MealState): MealSummary {
   let checked: Meal;
   try {
     checked = new Meal(toMealInput(meal));
-  } catch {
-    return { ...zero, status: "no-ratio" };
+  } catch (error) {
+    // The screen only lets limits be wrong: an "at least" above its "at most".
+    if (error instanceof MealError) return { ...zero, status: "check-limits" };
+    throw error;
   }
   const totals = checked.totals(checked.amount);
   const base = { ...totals, tolerance: checked.tolerance };
@@ -222,6 +241,12 @@ export function loadMeal(storage: Store): MealState | null {
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isNumberOrNull = (value: unknown) => value === null || isNumber(value);
 
+function isLimits(value: unknown): value is MealLimits {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    && Object.entries(value).every(([name, bounds]) => (LIMITS as readonly string[]).includes(name)
+      && Array.isArray(bounds) && bounds.length === 2 && bounds.every(isNumberOrNull));
+}
+
 function isIngredient(value: unknown): value is Ingredient {
   const item = value as Ingredient;
   const per100 = item?.per100;
@@ -240,5 +265,6 @@ export function isMealState(value: unknown): value is MealState {
   return typeof meal === "object" && meal !== null && Array.isArray(meal.ingredients)
     && meal.ingredients.every(isIngredient) && typeof meal.goals === "object" && meal.goals !== null
     && isNumber(meal.goals.ratio) && meal.goals.ratio > 0 && typeof meal.goals.netCarbs === "boolean"
+    && (meal.goals.limits === undefined || isLimits(meal.goals.limits))
     && (meal.name === undefined || typeof meal.name === "string");
 }

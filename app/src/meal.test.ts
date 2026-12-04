@@ -61,6 +61,11 @@ test("Balance's input, and a suggestion's amounts by id", () => {
     goals: { ratio: 2, netCarbs: true },
     step: 1,
   });
+  // Meal limits go to Balance only when set, in Balance's order.
+  const limited = { ...meal(BUTTER), goals: { ratio: 2, netCarbs: true, limits: { protein: [20, null], kcal: [null, 800],
+                                                                                   fat: [null, null] } } } as MealState;
+  expect(toMealInput(limited).goals).toEqual({ ratio: 2, netCarbs: true, limits: { kcal: [null, 800], protein: [20, null] } });
+  expect(toMealInput({ ...limited, goals: { ratio: 2, netCarbs: true, limits: {} } }).goals).toEqual({ ratio: 2, netCarbs: true });
   const suggestion = { strategy: "fewest" as const, amounts: [12, 40], exact: [12, 40], changed: [0, 1], rounded: true,
                        tolerance: 0.05, ratio: 2, totals: { kcal: 0, fat: 0, protein: 0, carbs: 0 } };
   expect(suggestionAmounts([BUTTER.id, SPINACH.id], suggestion)).toEqual([[BUTTER.id, 12], [SPINACH.id, 40]]);
@@ -81,6 +86,20 @@ describe("summarize", () => {
     expect(summarize(balanced).status).toBe("on-target");
     expect(summarize(meal({ ...BUTTER, amount: 74, max: 50 }, { ...CHICKEN, amount: 100 })).status).toBe("outside-limits");
     expect(summarize(meal({ ...BUTTER, amount: 74, max: 50, locked: true }, { ...CHICKEN, amount: 100 })).status).toBe("on-target");
+  });
+
+  test("limits for the whole meal", () => {
+    const balanced = meal({ ...BUTTER, amount: 74 }, { ...CHICKEN, amount: 100 });   // 2.0075:1, about 696 kcal
+    const withLimits = (limits: MealState["goals"]["limits"]) => ({ ...balanced, goals: { ...balanced.goals, limits } });
+    expect(summarize(withLimits({ kcal: [null, 800] })).status).toBe("on-target");
+    expect(summarize(withLimits({ kcal: [null, 600] })).status).toBe("outside-limits");
+    expect(summarize(withLimits({ protein: [40, null] })).status).toBe("outside-limits");
+  });
+
+  test("an \"at least\" above its \"at most\" asks to check the limits", () => {
+    const balanced = meal({ ...BUTTER, amount: 74 }, { ...CHICKEN, amount: 100 });
+    expect(summarize({ ...balanced, goals: { ...balanced.goals, limits: { kcal: [900, 600] } } }).status).toBe("check-limits");
+    expect(summarize(meal({ ...BUTTER, min: 20, max: 10 }, CHICKEN)).status).toBe("check-limits");
   });
 
   test("net or total carbs", () => {
@@ -108,6 +127,17 @@ describe("keeping the meal on the device", () => {
     const kept = meal(BUTTER, SPINACH);
     saveMeal(store, kept);
     expect(loadMeal(store)).toEqual(kept);
+  });
+
+  test("meal limits are kept, and must have the right shape", () => {
+    const store = storage();
+    const kept = { ...meal(BUTTER), goals: { ratio: 2, netCarbs: true, limits: { kcal: [null, 800] } } } as MealState;
+    saveMeal(store, kept);
+    expect(loadMeal(store)).toEqual(kept);
+    for (const limits of [{ sugar: [null, 10] }, { kcal: [800] }, { kcal: ["800", null] }, [1, 2]]) {
+      store.items.set("keto-balance/meal/v1", JSON.stringify({ ingredients: [], goals: { ratio: 2, netCarbs: true, limits } }));
+      expect(loadMeal(store)).toBeNull();
+    }
   });
 
   test("nothing kept, damaged or from an older shape reads as null", () => {

@@ -1,7 +1,16 @@
-import type { Goals } from "../meal";
+import { useState } from "react";
+import type { LimitName } from "../ketoBalance";
+import { limitsSet, type Goals, type MealLimits } from "../meal";
+import { joinWords } from "../sources";
 import { NumberField } from "./NumberField";
 
 const PRESETS = [1, 1.5, 2, 3, 4];
+const LIMIT_ROWS: [LimitName, string, string][] = [
+  ["kcal", "Calories", "kcal"],
+  ["protein", "Protein", "g"],
+  ["carbs", "Carbs", "g"],
+  ["fat", "Fat", "g"],
+];
 
 interface Props {
   goals: Goals;
@@ -10,6 +19,22 @@ interface Props {
 }
 
 export function GoalsPanel({ goals, onChange, onClose }: Props) {
+  const limits = goals.limits ?? {};
+  // Kept out of the way until wanted.
+  const [showLimits, setShowLimits] = useState(() => limitsSet(goals.limits).length > 0);
+  const setLimit = (name: LimitName, side: 0 | 1, value: number | null) => {
+    const bounds: [number | null, number | null] = [...(limits[name] ?? [null, null])];
+    bounds[side] = value;
+    const next: MealLimits = { ...limits, [name]: bounds };
+    if (bounds[0] === null && bounds[1] === null) delete next[name];
+    onChange({ limits: next });
+  };
+  const label = (name: LimitName, text: string) => (name === "carbs" && goals.netCarbs ? "Net carbs" : text);
+  const reversed = LIMIT_ROWS.filter(([name]) => {
+    const [min, max] = limits[name] ?? [null, null];
+    return min !== null && max !== null && min > max;
+  }).map(([name, text]) => label(name, text).toLowerCase());
+
   return (
     <section className="card goals" aria-labelledby="goals-title">
       <h2 id="goals-title">Goals</h2>
@@ -44,6 +69,49 @@ export function GoalsPanel({ goals, onChange, onClose }: Props) {
           Total carbs
         </label>
       </fieldset>
+      {showLimits ? (
+        <fieldset className="field meal-limits">
+          <legend>Limits for this meal (optional)</legend>
+          <p className="muted">Balance keeps the whole meal within these too. Leave a box empty for no limit.</p>
+          <table>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">At least</th>
+                <th scope="col">At most</th>
+              </tr>
+            </thead>
+            <tbody>
+              {LIMIT_ROWS.map(([name, text, unit]) => {
+                const [min, max] = limits[name] ?? [null, null];
+                const row = label(name, text);
+                return (
+                  <tr key={name}>
+                    <th scope="row">
+                      {row} <span className="unit">{unit}</span>
+                    </th>
+                    <td>
+                      <NumberField allowBlank value={min} aria-label={`${row}, at least (${unit})`}
+                                   onValue={(value) => setLimit(name, 0, value)} />
+                    </td>
+                    <td>
+                      <NumberField allowBlank value={max} aria-label={`${row}, at most (${unit})`}
+                                   onValue={(value) => setLimit(name, 1, value)} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {reversed.length > 0 && <p className="error">"At least" is more than "at most" for {joinWords(reversed)}.</p>}
+        </fieldset>
+      ) : (
+        <p>
+          <button type="button" className="link-button" onClick={() => setShowLimits(true)}>
+            Limits for calories, protein, carbs or fat
+          </button>
+        </p>
+      )}
       <button type="button" className="secondary" onClick={onClose}>
         Done
       </button>
