@@ -62,6 +62,7 @@ export interface IngredientInput {
   max?: number | null;
   locked?: boolean | null;     // only true locks
   like?: number | null;        // -1, 0 or 1
+  step?: number | null;        // its own step (such as one egg, or half a tablespoon); null: the meal's
 }
 
 export interface Suggestion {
@@ -251,6 +252,8 @@ export class Meal {
   upper: number[] = [];
   locked: boolean[] = [];
   like: number[] = [];
+  /** Each ingredient's step: its own, else the meal's; null: not rounded. */
+  steps: (number | null)[] = [];
   values: Record<LimitName, number[]> = { kcal: [], fat: [], protein: [], carbs: [] };
   n: number;
   fat: number[];
@@ -307,12 +310,17 @@ export class Meal {
       if (!LIKE_WEIGHTS.has(like)) {
         throw new MealError("bad-value", `${name} like must be -1, 0 or 1`);
       }
+      const step = optional(item, "step", this.step, `${name} step`);
+      if (step !== null && step <= 0) {
+        throw new MealError("bad-value", `${name} step must be above 0`);
+      }
       this.names.push(name);
       this.amount.push(amount);
       this.lower.push(lower);
       this.upper.push(upper);
       this.locked.push(get(item, "locked") === true);
       this.like.push(like);
+      this.steps.push(step);
       const usedCarbs = this.netCarbs ? Math.max(0.0, carbs - fiber) : carbs;
       for (const [key, value] of [["kcal", kcal], ["fat", fat], ["protein", protein], ["carbs", usedCarbs]] as const) {
         this.values[key].push(value / 100);
@@ -528,16 +536,20 @@ export function fewestChanges(meal: Meal, near = false): number[] | null {
 }
 
 /**
- * Amounts on the scale's steps near `exact` (the smallest total difference, counted in
- * steps), changing only `movable`, with the ratio within the tolerance; null if impossible.
+ * Amounts on the ingredients' steps near `exact` (the smallest total difference, counted in
+ * steps), changing only `movable` (those with a step), with the ratio within the tolerance;
+ * null if impossible. An ingredient the exact amounts keep isn't rounded away to 0 (with a
+ * step of one egg, 28 g of egg is one egg, not none), unless its limits allow no step.
  */
 export function roundToSteps(meal: Meal, exact: readonly number[], movable: ReadonlySet<number>, tolerance: number): number[] | null {
-  const step = meal.step!;
   const model = new Model();
   const steps = new Map<number, number>();
   for (const i of [...movable].sort((a, b) => a - b)) {
-    const lower = Math.ceil(meal.lower[i] / step - 1e-9);
+    const step = meal.steps[i];
+    if (step === null) continue;
+    let lower = Math.ceil(meal.lower[i] / step - 1e-9);
     const upper = meal.upper[i] === INF ? INF : Math.floor(meal.upper[i] / step + 1e-9);
+    if (exact[i] > 1e-6) lower = Math.max(lower, Math.min(1, upper));
     if (lower > upper) return null;
     const target = exact[i] / step;
     // k steps; when roundings are equally close, the tie-break cost picks the smaller
@@ -548,14 +560,16 @@ export function roundToSteps(meal: Meal, exact: readonly number[], movable: Read
     model.addRow(target, INF, [[e, 1.0], [k, 1.0]]);      // e >= target - k
     steps.set(i, k);
   }
+  if (steps.size === 0) return [...exact];
   for (const [lower, upper, coefficients] of meal.rows(meal.ratio - tolerance, meal.ratio + tolerance)) {
     const fixed = pySum(coefficients.flatMap((c, i) => (steps.has(i) ? [] : [c * exact[i]])));
-    model.addRow(lower - fixed, upper - fixed, [...steps].map(([i, k]) => [k, coefficients[i] * step] as const));
+    model.addRow(lower - fixed, upper - fixed, [...steps].map(([i, k]) => [k, coefficients[i] * meal.steps[i]!] as const));
   }
   const [status, values] = model.solve();
   if (status !== "optimal") return null;
-  // the integer solution is within HiGHS's tolerance of whole steps, so rounding is never a tie
-  return range(meal.n).map((i) => (steps.has(i) ? step * Math.round(values![steps.get(i)!]) : exact[i]));
+  // the integer solution is within HiGHS's tolerance of whole steps, so rounding is never a tie;
+  // + 0 turns Math.round's -0 (for a tiny negative) into 0, as Python's round gives
+  return range(meal.n).map((i) => (steps.has(i) ? meal.steps[i]! * Math.round(values![steps.get(i)!]) + 0 : exact[i]));
 }
 
 /**
@@ -660,7 +674,8 @@ function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion
   let changed = range(meal.n).filter((i) => Math.abs(exact[i] - meal.amount[i]) > 1e-6);
   let amounts: number[] | null = exact;
   let tolerance: number | null = null;
-  if (meal.step !== null) {
+  const stepped = meal.steps.some((step) => step !== null);
+  if (stepped) {
     amounts = null;
     const everything = range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i));
     search: for (tolerance of [meal.tolerance, 2 * meal.tolerance, 4 * meal.tolerance]) {
@@ -682,7 +697,7 @@ function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion
     amounts: amounts.map((a) => clean(a)!),   // amounts are always finite
     exact: exact.map((a) => clean(a)!),
     changed,
-    rounded: meal.step !== null && tolerance !== null,
+    rounded: stepped && tolerance !== null,
     tolerance: clean(tolerance),
     ratio: clean(totals.ratio),
     totals: { kcal: clean(totals.kcal, 4), fat: clean(totals.fat, 4), protein: clean(totals.protein, 4),
@@ -734,8 +749,8 @@ export function balance(mealData: MealInput): BalanceResult {
   for (const [strategy, exact] of candidates) {
     if (exact === null) continue;
     const found = suggestion(meal, strategy, exact);
-    const same = (meal.step ?? 1.0) / 2;
-    if (!suggestions.some((other) => Math.max(...found.amounts.map((a, i) => Math.abs(a - other.amounts[i]))) < same)) {
+    // the same as one before if every amount is within half a step of it
+    if (!suggestions.some((other) => found.amounts.every((a, i) => Math.abs(a - other.amounts[i]) < (meal.steps[i] ?? 1.0) / 2))) {
       suggestions.push(found);
     }
   }

@@ -49,6 +49,20 @@ describe("mealReducer", () => {
   });
 });
 
+test("with kitchen measures, each ingredient that has them gets its own step", () => {
+  const eggs = createIngredient({ name: "Eggs", brand: null, basis: "g", per100: { kcal: 143, fat: 9.51, protein: 12.6, carbs: 0.72, fiber: 0 },
+                                  amount: 100, portions: [["1 large", 50]], source: { kind: "label", key: null } });
+  const cream = createIngredient({ name: "Cream", brand: null, basis: "ml", per100: { kcal: 333, fat: 33.3, protein: 3.3, carbs: 3.3, fiber: 0 },
+                                   amount: 15, portions: [], source: { kind: "label", key: null } });
+  const steps = (settings?: { kitchenMeasures: boolean }) =>
+    toMealInput(meal(eggs, cream, CHICKEN), settings).ingredients.map((item) => item.step);
+  expect(steps({ kitchenMeasures: true })).toEqual([50, expect.closeTo(7.3934, 4), undefined]);
+  // Without the setting, the input is as it always was (the meal's 1 g step, and no "step" for each).
+  expect(steps({ kitchenMeasures: false })).toEqual([undefined, undefined, undefined]);
+  expect(steps()).toEqual([undefined, undefined, undefined]);
+  expect(Object.keys(toMealInput(meal(eggs)).ingredients[0])).not.toContain("step");
+});
+
 test("Balance's input, and a suggestion's amounts by id", () => {
   const input = toMealInput(meal(BUTTER, SPINACH));
   expect(input).toEqual({

@@ -127,13 +127,14 @@ export function explainProblem(problem: Problem, goalRatio: number | null = null
   }
 }
 
-/** A note about rounding to the kitchen scale's steps, or null when there's nothing to say. */
-export function roundingNote(suggestion: Suggestion): string | null {
+/** A note about rounding to whole grams, or to kitchen measures; null when there's nothing to say. */
+export function roundingNote(suggestion: Suggestion, kitchenMeasures = false): string | null {
+  const to = kitchenMeasures ? "kitchen measures" : "whole grams";
   if (!suggestion.rounded) {
-    return "These amounts can't be rounded to whole grams without moving the ratio, so they keep a decimal.";
+    return `These amounts can't be rounded to ${to} without moving the ratio, so they keep a decimal.`;
   }
   if (suggestion.tolerance !== null && suggestion.tolerance > DEFAULT_TOLERANCE + 1e-9) {
-    return `Rounding to whole grams moves the ratio a little, to ${formatRatio(suggestion.ratio)}.`;
+    return `Rounding to ${to} moves the ratio a little, to ${formatRatio(suggestion.ratio)}.`;
   }
   return null;
 }

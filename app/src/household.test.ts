@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { householdAmount, measureFor, volumePortion } from "./household";
+import { householdAmount, householdStep, measureFor, ML_IN, volumePortion } from "./household";
 
 type Portions = [string, number][];
 const inMl = (portions: Portions = []) => ({ basis: "ml" as const, portions });
@@ -65,4 +65,42 @@ test("volumePortion: the largest plain one that's accepted", () => {
   expect(volumePortion(BUTTER)).toEqual({ ml: 236.588, amount: 227 });
   expect(volumePortion(BUTTER, (ml) => ml < 100)).toEqual({ ml: 14.7868, amount: 14.2 });
   expect(volumePortion(EGG)).toBeNull();
+});
+
+describe("householdStep: what Balance rounds to without a scale", () => {
+  test("spoons and cups by the amount, as they're shown: ¼ tsp, ½ tbsp, ¼ cup", () => {
+    const cream = inMl([["1 tbsp", 15]]);
+    expect(householdStep(cream, 5)).toBeCloseTo(ML_IN.tsp / 4, 9);
+    expect(householdStep(cream, 15)).toBeCloseTo(ML_IN.tbsp / 2, 9);
+    expect(householdStep(cream, 120)).toBeCloseTo(ML_IN.cup / 4, 9);
+    expect(householdStep(cream, 0)).toBeCloseTo(ML_IN.tbsp / 2, 9);   // none yet: in tablespoons
+    // Each step's multiples are shown exactly: 3 steps of ½ tbsp is "1½ tbsp".
+    expect(householdAmount(cream, 3 * householdStep(cream, 15)!)).toBe("1½ tbsp");
+    expect(householdAmount(cream, 3 * householdStep(cream, 120)!)).toBe("¾ cup");
+    // Also past the next unit's start, below a cup: 11 half tablespoons is 5½ tbsp, not ⅓ cup
+    // (5⅓ tbsp); from a cup on, cups.
+    expect([8, 11, 30, 34].map((steps) => householdAmount(cream, steps * householdStep(cream, 15)!)))
+      .toEqual(["¼ cup", "5½ tbsp", "15 tbsp", "1 cup"]);
+    expect(householdAmount(cream, 13 * householdStep(cream, 5)!)).toBe("3¼ tsp");
+    // Typed amounts aren't exactly on a spoon's steps, so they're shown as before.
+    expect([81, 16].map((ml) => householdAmount(cream, ml))).toEqual(["⅓ cup", "1 tbsp"]);
+  });
+
+  test("by weight, through the food's volume portion", () => {
+    expect(householdStep(inGrams(BUTTER), 14.2)).toBeCloseTo((ML_IN.tbsp / 2) * (227 / 236.588), 9);   // 7.09 g
+    expect(householdStep(inGrams(SPINACH), 60)).toBeCloseTo((ML_IN.cup / 4) * (25 / ML_IN.cup), 9);    // 6.25 g
+  });
+
+  test("whole pieces, halves of big ones, and none for less than one", () => {
+    expect([100, 40, 0].map((grams) => householdStep(inGrams(EGG), grams))).toEqual([50, 50, 50]);
+    expect(householdStep(inGrams(EGG), 20)).toBeNull();   // half an egg: weighed instead
+    expect(householdStep(inGrams([["1 slice", 17]]), 34)).toBe(17);
+    expect(householdStep(inGrams([["1 steak", 266]]), 266)).toBe(133);
+    expect(householdStep(inGrams([["1 head", 840]]), 100)).toBeNull();
+  });
+
+  test("none without a plain measure", () => {
+    expect(householdStep(inGrams(CHICKEN), 100)).toBeNull();
+    expect(householdStep(inGrams([]), 100)).toBeNull();
+  });
 });

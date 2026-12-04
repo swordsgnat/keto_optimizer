@@ -40,6 +40,8 @@ def random_meals(count, seed):
             item["max"] = rng.randint(10, 250)
         if rng.random() < 0.08:
             item["min"] = rng.randint(0, 40)
+        if rng.random() < 0.15:   # a kitchen measure: a spoon, a cup, a whole egg...
+            item["step"] = rng.choice([1.23, 2.5, 7.39, 14.79, 59.15, 50, round(rng.uniform(0.2, 120), 2)])
         return item
 
     for number in range(count):

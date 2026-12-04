@@ -3,7 +3,8 @@
  * "2 large" for 100 g of egg. They come from US spoons and cups for anything measured in ml,
  * or in grams with a plain volume portion ("1 cup", "2 tbsp"), and from the food's own
  * countable portions ("1 large", "2 slices"). Only portions that say plainly what they are
- * count: not "1 cup, chopped", "1 oz" or "1 container".
+ * count: not "1 cup, chopped", "1 oz" or "1 container". For cooking without a scale, Balance
+ * can round to these measures instead of whole grams (householdStep).
  */
 import type { Ingredient } from "./meal";
 
@@ -111,6 +112,31 @@ export function measureFor(item: Pick<Ingredient, "basis" | "portions">): Measur
 const QUARTERS = [1 / 4, 1 / 2, 3 / 4];
 const HALVES = [1 / 2];
 const CUP_STEPS = [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4];
+
+/**
+ * The spoon or cup for an amount in ml, with the fractions it's shown in and the smallest step
+ * Balance rounds to: teaspoons below about a tablespoon, tablespoons below about ¼ cup, then cups.
+ */
+function spoonOrCup(ml: number): { unit: VolumeUnit; shown: readonly number[]; step: number } {
+  if (ml < 0.9 * ML_IN.tbsp) return { unit: "tsp", shown: QUARTERS, step: 1 / 4 };
+  if (ml < 0.95 * (ML_IN.cup / 4)) return { unit: "tbsp", shown: HALVES, step: 1 / 2 };
+  return { unit: "cup", shown: CUP_STEPS, step: 1 / 4 };
+}
+
+/** The spoon below a unit, with the fractions it's shown in. */
+const SMALLER_SPOON: Partial<Record<VolumeUnit, { unit: VolumeUnit; shown: readonly number[] }>> = {
+  cup: { unit: "tbsp", shown: HALVES },
+  tbsp: { unit: "tsp", shown: QUARTERS },
+};
+
+/** One of a counted food from this amount on is cut in halves (an avocado, a steak), not counted whole. */
+const HALVED_FROM = 100;
+
+/**
+ * Whether `value` is `shownAs` (one of its steps) exactly, as amounts rounded to kitchen measures
+ * are; within ML_IN's rounding (3 tsp is 1 tbsp to 3 parts in a million).
+ */
+const exactly = (value: number, shownAs: number) => Math.abs(value - shownAs) <= 1e-5 * Math.max(1, value);
 const GLYPHS: [number, string][] = [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]];
 
 /** The nearest whole number plus one of `steps` (fractions of 1). */
@@ -140,9 +166,17 @@ export function householdAmount(item: Pick<Ingredient, "basis" | "portions">, am
   if (measure === null || !(amount > 0)) return null;
   if (measure.kind === "volume") {
     const ml = amount * measure.mlPer;
-    const [unit, steps]: [VolumeUnit, number[]] = ml < 0.9 * ML_IN.tbsp ? ["tsp", QUARTERS]
-      : ml < 0.95 * (ML_IN.cup / 4) ? ["tbsp", HALVES] : ["cup", CUP_STEPS];
-    const value = nearestStep(ml / ML_IN[unit], steps);
+    let { unit, shown } = spoonOrCup(ml);
+    let value = nearestStep(ml / ML_IN[unit], shown);
+    // An amount exactly on the smaller spoon's steps but not on these (Balance's kitchen
+    // measures can give one) is shown in that spoon, so that it's what was balanced: 5½ tbsp,
+    // not ⅓ cup (5⅓ tbsp); 3¼ tsp, not 1 tbsp.
+    const smaller = SMALLER_SPOON[unit];
+    if (smaller !== undefined && !exactly(ml / ML_IN[unit], value)) {
+      const count = ml / ML_IN[smaller.unit];
+      const inSmaller = nearestStep(count, smaller.shown);
+      if (exactly(count, inSmaller) && ml < ML_IN.cup) [unit, value] = [smaller.unit, inSmaller];
+    }
     if (value === 0) return null;
     return `${written(value)} ${unit === "cup" && value > 1 ? "cups" : unit}`;
   }
@@ -151,4 +185,23 @@ export function householdAmount(item: Pick<Ingredient, "basis" | "portions">, am
   const value = count < 1 ? nearestStep(count, QUARTERS) : count < 10 ? nearestStep(count, HALVES) : Math.round(count);
   if (value === 0) return null;
   return `${written(value)} ${value > 1 && !SIZES.has(measure.unit) ? plural(measure.unit) : measure.unit}`;
+}
+
+/**
+ * The household step for Balance to round an ingredient to, in its own unit (g or ml), for
+ * cooking without a scale; null when it has no plain measure, or its amount is less than one
+ * piece. Spoons and cups go by the amount, as householdAmount shows it: ¼ tsp, ½ tbsp, then
+ * ¼ cup (½ tbsp for none yet). Counted foods go in whole pieces (eggs, slices), or halves of
+ * big ones (an avocado, a steak).
+ */
+export function householdStep(item: Pick<Ingredient, "basis" | "portions">, amount: number): number | null {
+  const measure = measureFor(item);
+  if (measure === null) return null;
+  if (measure.kind === "volume") {
+    const { unit, step } = spoonOrCup(amount > 0 ? amount * measure.mlPer : ML_IN.tbsp);
+    return (ML_IN[unit] * step) / measure.mlPer;
+  }
+  const piece = measure.size >= HALVED_FROM ? measure.size / 2 : measure.size;
+  // Half an egg or a bit of a cabbage would be rounded to none or a whole one: weighed instead.
+  return amount > 0 && amount < 0.75 * piece ? null : piece;
 }

@@ -14,6 +14,7 @@ import {
   Meal,
   pySum,
   ratioRange,
+  roundToSteps,
   type BalanceResult,
   type MealInput,
   type Suggestion,
@@ -96,7 +97,7 @@ describe("shared test meals", () => {
         suggestion.amounts.forEach((amount, i) => {
           if (meal.locked[i]) expect(amount).toBe(meal.amount[i]);
           if (suggestion.rounded && suggestion.changed.includes(i)) {
-            expect(amount / meal.step!).toBeCloseTo(Math.round(amount / meal.step!), 7);
+            expect(amount / meal.steps[i]!).toBeCloseTo(Math.round(amount / meal.steps[i]!), 7);
           }
         });
       }
@@ -258,6 +259,37 @@ describe("balance", () => {
                         { ...twoFoods(), calorieRange: true } as unknown as MealInput]) {
       expect(balance(meal).status, JSON.stringify(meal)).toBe("invalid");
     }
+  });
+
+  test("each ingredient can have its own step", () => {
+    // protein by 3 g, fat by 4 g: 2:1 needs fat = 2 * protein, and the closest such amounts on
+    // both steps are 6 and 12 (3 and 8 would be 2.67:1, outside even 4 times the tolerance);
+    // both strategies come to them, so they're suggested once
+    const result = balance(twoFoods({ step: 1, proteinOptions: { step: 3 }, fatOptions: { step: 4 } }));
+    expect(result.suggestions.map((s) => [s.amounts, s.rounded])).toEqual([[[6, 12], true]]);
+    // without the meal's step, only ingredients with their own are rounded: spread's exact
+    // (4, 8) becomes (4, 9), 2.25:1, within the meal's tolerance of 0.3
+    const meal = { ...twoFoods({ fatOptions: { step: 3 } }), tolerance: 0.3 };
+    expect(new Meal(meal).steps).toEqual([null, 3]);
+    expect(byStrategy(balance(meal)).spread.amounts).toEqual([4, 9]);
+    for (const bad of [{ step: 0 }, { step: -1 }, { step: true }]) {
+      expect(balance(twoFoods({ proteinOptions: bad })).status).toBe("invalid");
+    }
+  });
+
+  test("rounding keeps what the exact amounts keep", () => {
+    // 5 g of egg is a tenth of an egg: rounded to whole eggs, it's one egg, not none, and
+    // the protein and fat move to keep 2:1
+    const egg = { fat: 10, protein: 13, carbs: 0, fiber: 0, kcal: 142 };
+    const data = twoFoods({ protein: 30, fat: 60.8, step: 1 });
+    data.ingredients.push({ name: "Egg", per100: egg, amount: 5, step: 50 });
+    const meal = new Meal(data);
+    const everything = new Set([0, 1, 2]);
+    expect(roundToSteps(meal, [30, 60.8, 5], everything, meal.tolerance)![2]).toBe(50);
+    // none when the exact amounts have none, or when its limits allow less than one egg
+    expect(roundToSteps(meal, [30, 61.3, 0], everything, meal.tolerance)![2]).toBe(0);
+    data.ingredients[2].max = 30;
+    expect(roundToSteps(new Meal(data), [30, 60.8, 5], everything, meal.tolerance)![2]).toBe(0);
   });
 
   test("ratio range", () => {

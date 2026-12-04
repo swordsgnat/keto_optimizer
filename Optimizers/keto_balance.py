@@ -22,12 +22,13 @@ double what it was, unless the goals can't be reached that way. When the calorie
 kept within the range, there is no suggestion, and the explanation says how many calories
 the goal needs.
 Amounts are then rounded to the kitchen scale's step (e.g. 1 g) with the ratio kept
-within a tolerance, by a small integer program.
+within a tolerance, by a small integer program. An ingredient can have its own step instead,
+such as one egg or half a tablespoon, for cooking without a scale.
 
 Meals are plain dicts (the JSON format of test_vectors/meals.json):
   {"ingredients": [{"name": "Butter",
                     "per100": {"fat": 81.1, "protein": 0.85, "carbs": 0.06, "fiber": 0, "kcal": 717},
-                    "amount": 10, "min": 0, "max": None, "locked": False, "like": 0}, ...],
+                    "amount": 10, "min": 0, "max": None, "locked": False, "like": 0, "step": 7.1}, ...],
    "goals": {"ratio": 3, "netCarbs": True, "limits": {"kcal": [None, 800]}},
    "step": 1, "tolerance": 0.05, "calorieRange": 0.5, "amountRange": 2}
 Values are per 100 g (or 100 ml; amounts are then in ml). Only "goals.ratio" and each
@@ -179,6 +180,7 @@ class Meal:
         self.amount_range = _switchable(meal, "amountRange", AMOUNT_RANGE, "amountRange", 1.0)
 
         self.names, self.amount, self.lower, self.upper, self.locked, self.like = [], [], [], [], [], []
+        self.steps = []   # each ingredient's step: its own, else the meal's; None: not rounded
         self.values = {name: [] for name in LIMITS}
         for item in ingredients:
             name = item.get("name")
@@ -195,12 +197,16 @@ class Meal:
             like = _optional(item, "like", 0.0, f"{name} like")
             if like not in LIKE_WEIGHTS:
                 raise MealError("bad-value", f"{name} like must be -1, 0 or 1")
+            step = _optional(item, "step", self.step, f"{name} step")
+            if step is not None and step <= 0:
+                raise MealError("bad-value", f"{name} step must be above 0")
             self.names.append(name)
             self.amount.append(amount)
             self.lower.append(lower)
             self.upper.append(upper)
             self.locked.append(item.get("locked") is True)
             self.like.append(like)
+            self.steps.append(step)
             used_carbs = max(0.0, carbs - fiber) if self.net_carbs else carbs
             for key, value in (("kcal", kcal), ("fat", fat), ("protein", protein), ("carbs", used_carbs)):
                 self.values[key].append(value / 100)
@@ -347,15 +353,21 @@ def fewest_changes(meal, near=False):
 
 def round_to_steps(meal, exact, movable, tolerance):
     """
-    Amounts on the scale's steps near `exact` (the smallest total difference, counted in
-    steps), changing only `movable`, with the ratio within the tolerance; None if impossible.
+    Amounts on the ingredients' steps near `exact` (the smallest total difference, counted in
+    steps), changing only `movable` (those with a step), with the ratio within the tolerance;
+    None if impossible. An ingredient the exact amounts keep isn't rounded away to 0 (with a
+    step of one egg, 28 g of egg is one egg, not none), unless its limits allow no step.
     """
-    step = meal.step
     model = Model()
     steps = {}
     for i in sorted(movable):
+        step = meal.steps[i]
+        if step is None:
+            continue
         lower = math.ceil(meal.lower[i] / step - 1e-9)
         upper = INF if meal.upper[i] == INF else math.floor(meal.upper[i] / step + 1e-9)
+        if exact[i] > 1e-6:
+            lower = max(lower, min(1, upper))
         if lower > upper:
             return None
         target = exact[i] / step
@@ -366,13 +378,15 @@ def round_to_steps(meal, exact, movable, tolerance):
         model.add_row(-target, INF, {e: 1.0, k: -1.0})    # e >= k - target
         model.add_row(target, INF, {e: 1.0, k: 1.0})      # e >= target - k
         steps[i] = k
+    if not steps:
+        return list(exact)
     for lower, upper, coefficients in meal.rows(meal.ratio - tolerance, meal.ratio + tolerance):
         fixed = sum(c * exact[i] for i, c in enumerate(coefficients) if i not in steps)
-        model.add_row(lower - fixed, upper - fixed, {steps[i]: coefficients[i] * step for i in steps})
+        model.add_row(lower - fixed, upper - fixed, {steps[i]: coefficients[i] * meal.steps[i] for i in steps})
     status, values, _ = model.solve()
     if status != "optimal":
         return None
-    return [step * round(values[steps[i]]) if i in steps else exact[i] for i in range(meal.n)]
+    return [meal.steps[i] * round(values[steps[i]]) if i in steps else exact[i] for i in range(meal.n)]
 
 
 def ratio_range(meal):
@@ -475,7 +489,8 @@ def _clean(value, digits=6):
 def suggestion(meal, strategy, exact):
     changed = [i for i in range(meal.n) if abs(exact[i] - meal.amount[i]) > 1e-6]
     amounts, tolerance = exact, None
-    if meal.step is not None:
+    stepped = any(step is not None for step in meal.steps)
+    if stepped:
         amounts = None
         everything = [i for i in range(meal.n) if meal.changeable(i) or meal.must_change(i)]
         for tolerance in (meal.tolerance, 2 * meal.tolerance, 4 * meal.tolerance):
@@ -494,7 +509,7 @@ def suggestion(meal, strategy, exact):
         "amounts": [_clean(a) for a in amounts],
         "exact": [_clean(a) for a in exact],
         "changed": changed,
-        "rounded": meal.step is not None and tolerance is not None,
+        "rounded": stepped and tolerance is not None,
         "tolerance": _clean(tolerance),
         "ratio": _clean(totals["ratio"]),
         "totals": {name: _clean(totals[name], 4) for name in LIMITS},
@@ -536,8 +551,8 @@ def balance(meal_data):
         if exact is None:
             continue
         found = suggestion(meal, strategy, exact)
-        same = (meal.step or 1.0) / 2
-        if not any(max(abs(a - b) for a, b in zip(found["amounts"], other["amounts"])) < same
+        # the same as one before if every amount is within half a step of it
+        if not any(all(abs(a - b) < (step or 1.0) / 2 for a, b, step in zip(found["amounts"], other["amounts"], meal.steps))
                    for other in suggestions):
             suggestions.append(found)
     if not suggestions:

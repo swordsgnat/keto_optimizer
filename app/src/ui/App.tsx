@@ -3,6 +3,7 @@ import type { Suggestion } from "../ketoBalance";
 import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction } from "../meal";
 import { restoreSavedMeal } from "../savedMeals";
 import { newVersion } from "../serviceWorker";
+import { loadSettings, saveSettings, type Settings } from "../settings";
 import { AddIngredient } from "./AddIngredient";
 import { GoalsPanel } from "./GoalsPanel";
 import { useBalance, useFoodData } from "./hooks";
@@ -16,8 +17,9 @@ export const APP_NAME = "Keto Balance";
 
 export function App() {
   const [meal, dispatch] = useReducer(mealReducer, null, () => loadMeal(localStorage) ?? EMPTY_MEAL);
+  const [settings, setSettings] = useState(() => loadSettings(localStorage));
   const food = useFoodData();
-  const { run, start } = useBalance(meal);
+  const { run, start } = useBalance(meal, settings);
   const summary = useMemo(() => summarize(meal), [meal]);
   const [adding, setAdding] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
@@ -27,6 +29,7 @@ export function App() {
   const update = useSyncExternalStore(newVersion.subscribe, newVersion.get);
 
   useEffect(() => saveMeal(localStorage, meal), [meal]);
+  useEffect(() => saveSettings(localStorage, settings), [settings]);
 
   const change = (action: MealAction) => {
     setUndo(null);
@@ -88,7 +91,13 @@ export function App() {
         )}
         <RatioGauge summary={summary} goals={meal.goals} onEditGoals={() => setGoalsOpen(true)} />
         {goalsOpen && (
-          <GoalsPanel goals={meal.goals} onChange={(goals) => change({ type: "goals", goals })} onClose={() => setGoalsOpen(false)} />
+          <GoalsPanel
+            goals={meal.goals}
+            settings={settings}
+            onChange={(goals) => change({ type: "goals", goals })}
+            onSettings={(changes: Partial<Settings>) => setSettings((current) => ({ ...current, ...changes }))}
+            onClose={() => setGoalsOpen(false)}
+          />
         )}
         <section className="card" aria-labelledby="ingredients-title">
           <div className="section-head">
@@ -139,7 +148,7 @@ export function App() {
             </button>
           </div>
         )}
-        {run !== null && <Suggestions run={run} meal={meal} onUse={use} />}
+        {run !== null && <Suggestions run={run} meal={meal} kitchenMeasures={settings.kitchenMeasures} onUse={use} />}
       </main>
       <footer className="app-footer">
         <p>

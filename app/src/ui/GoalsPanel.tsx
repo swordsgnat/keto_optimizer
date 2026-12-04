@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LimitName } from "../ketoBalance";
 import { limitsSet, type Goals, type MealLimits } from "../meal";
 import { KEPT_CALORIES } from "../explain";
+import type { Settings } from "../settings";
 import { joinWords } from "../sources";
 import { NumberField } from "./NumberField";
 
@@ -15,11 +16,14 @@ const LIMIT_ROWS: [LimitName, string, string][] = [
 
 interface Props {
   goals: Goals;
+  /** Settings for the device (not saved with the meal). */
+  settings: Settings;
   onChange: (goals: Partial<Goals>) => void;
+  onSettings: (settings: Partial<Settings>) => void;
   onClose: () => void;
 }
 
-export function GoalsPanel({ goals, onChange, onClose }: Props) {
+export function GoalsPanel({ goals, settings, onChange, onSettings, onClose }: Props) {
   const limits = goals.limits ?? {};
   // Kept out of the way until wanted.
   const [showLimits, setShowLimits] = useState(() => limitsSet(goals.limits).length > 0);
@@ -69,6 +73,25 @@ export function GoalsPanel({ goals, onChange, onClose }: Props) {
           <input type="radio" name="carbs" checked={!goals.netCarbs} onChange={() => onChange({ netCarbs: false })} />
           Total carbs
         </label>
+      </fieldset>
+      <fieldset className="field">
+        <legend>Balance rounds amounts to</legend>
+        <label className="choice">
+          <input type="radio" name="rounding" checked={!settings.kitchenMeasures}
+                 onChange={() => onSettings({ kitchenMeasures: false })} />
+          Whole grams or ml, for a kitchen scale
+        </label>
+        <label className="choice">
+          <input type="radio" name="rounding" checked={settings.kitchenMeasures}
+                 onChange={() => onSettings({ kitchenMeasures: true })} />
+          Kitchen measures, for cooking without a scale
+        </label>
+        {settings.kitchenMeasures && (
+          <p className="muted">
+            ¼ tsp, ½ tbsp or ¼ cup, by the amount, and whole eggs, slices and other pieces (halves of big ones, such as a
+            steak). Foods without such measures are still rounded to whole grams.
+          </p>
+        )}
       </fieldset>
       {showLimits ? (
         <fieldset className="field meal-limits">

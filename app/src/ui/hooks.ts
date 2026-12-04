@@ -5,6 +5,7 @@ import { BalanceClient } from "../balanceClient";
 import { fetchJson, FoodData, type GenericFood } from "../foodData";
 import type { BalanceResult } from "../ketoBalance";
 import { toMealInput, type MealState } from "../meal";
+import type { Settings } from "../settings";
 
 export interface FoodDataState {
   data: FoodData | null;
@@ -73,15 +74,15 @@ export interface BalanceRun {
   error: string | null;
 }
 
-/** Balance the meal on request; the run is shown only while the meal is unchanged. */
-export function useBalance(meal: MealState): { run: BalanceRun | null; start: () => void } {
+/** Balance the meal on request; the run is shown only while the meal (and how it's rounded) is unchanged. */
+export function useBalance(meal: MealState, settings: Settings): { run: BalanceRun | null; start: () => void } {
   const [run, setRun] = useState<BalanceRun | null>(null);
-  const key = useMemo(() => JSON.stringify(toMealInput(meal)), [meal]);
+  const key = useMemo(() => JSON.stringify(toMealInput(meal, settings)), [meal, settings]);
   useEffect(() => {
     balanceClient();
   }, []);
   const start = useCallback(() => {
-    const input = toMealInput(meal);
+    const input = toMealInput(meal, settings);
     const runKey = JSON.stringify(input);
     setRun({ key: runKey, ids: meal.ingredients.map((item) => item.id), goalRatio: meal.goals.ratio, running: true,
              result: null, error: null });
@@ -91,6 +92,6 @@ export function useBalance(meal: MealState): { run: BalanceRun | null; start: ()
       (result) => finish({ result }),
       (error: unknown) => finish({ error: error instanceof Error ? error.message : String(error) }),
     );
-  }, [meal]);
+  }, [meal, settings]);
   return { run: run !== null && run.key === key ? run : null, start };
 }

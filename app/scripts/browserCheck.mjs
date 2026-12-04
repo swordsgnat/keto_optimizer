@@ -212,11 +212,40 @@ try {
   await check("suggested amounts have household measures", "document.querySelectorAll('.suggestion .household').length >= 1");
   await check("each suggestion reaches 2:1", `$all(".suggestion-ratio").every((el) => /^(1\\.9[5-9]|2(\\.0[0-5])?):1$/.test(el.textContent))`);
   await b.shot("06-suggestions");
+
+  // Amounts suggested for an ingredient, from the suggestions' tables (the bold "150 g").
+  const suggested = (name) => `$all(".suggestion .changes tbody tr").filter((tr) => tr.querySelector("th").textContent.includes(${JSON.stringify(name)}))
+    .map((tr) => parseFloat(tr.querySelector("strong").textContent))`;
+  const onSteps = (amounts, step) => `${amounts}.every((amount) => Math.abs(amount / ${step} - Math.round(amount / ${step})) < 0.01)`;
+  await step("kitchen measures", async () => {
+    await b.evaluate(`$click(".gauge-goal")`);
+    await b.waitFor("document.querySelector('.goals')", "goals");
+    await b.evaluate(`$text("label.choice", "Kitchen measures").querySelector("input").click(); true`);
+    await b.waitFor("document.querySelectorAll('.suggestion').length === 0", "the earlier suggestions gone (Balance's input changed)");
+    await b.evaluate(`$click("button", "Done")`);
+    await b.evaluate(`$click("button.balance")`);
+    await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 30000);
+  });
+  await check("the setting is kept on the device", `JSON.parse(localStorage.getItem("keto-balance/settings/v1")).kitchenMeasures === true`);
+  await check("suggestions in kitchen measures came back", "document.querySelectorAll('.suggestion').length >= 1");
+  await check("eggs are suggested whole (50 g each), and not dropped",
+              `${suggested("Egg")}.length > 0 && ${onSteps(suggested("Egg"), 50)} && ${suggested("Egg")}.every((grams) => grams > 0)`);
+  await check("cream in half tablespoons (7.39 ml)", `${onSteps(suggested("Heavy Cream"), 7.39340)}`);
+  await check("amounts now are shown in kitchen measures too",
+              `$all(".suggestion .changes tbody tr").some((tr) => tr.querySelectorAll(".household").length === 2)`);
+  await b.shot("06b-kitchen-measures");
   await b.evaluate(`$click(".suggestion button", "Use these amounts")`);
   await b.waitFor("document.querySelector('.gauge-status.status-on-target')", "on target");
   await check("undo is offered", `${text(".undo")}.includes("Amounts updated")`);
   await check("suggestions are gone once used", "document.querySelectorAll('.suggestion').length === 0");
   await b.shot("07-applied");
+  await step("back to the kitchen scale", async () => {
+    await b.evaluate(`$click(".gauge-goal")`);
+    await b.waitFor("document.querySelector('.goals')", "goals");
+    await b.evaluate(`$text("label.choice", "Whole grams or ml").querySelector("input").click(); true`);
+    await b.evaluate(`$click("button", "Done")`);
+  });
+  await check("the scale is kept on the device", `JSON.parse(localStorage.getItem("keto-balance/settings/v1")).kitchenMeasures === false`);
 
   await step("unreachable goal", async () => {
     await b.evaluate(`$click(".gauge-goal")`);

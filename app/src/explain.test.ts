@@ -56,4 +56,6 @@ test("rounding notes", () => {
   expect(roundingNote(base)).toBeNull();
   expect(roundingNote({ ...base, tolerance: 0.1, ratio: 2.08 })).toBe("Rounding to whole grams moves the ratio a little, to 2.08:1.");
   expect(roundingNote({ ...base, rounded: false, tolerance: null })).toContain("keep a decimal");
+  expect(roundingNote({ ...base, tolerance: 0.2, ratio: 1.84 }, true)).toBe("Rounding to kitchen measures moves the ratio a little, to 1.84:1.");
+  expect(roundingNote({ ...base, rounded: false, tolerance: null }, true)).toContain("can't be rounded to kitchen measures");
 });

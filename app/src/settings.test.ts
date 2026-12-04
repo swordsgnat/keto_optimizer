@@ -1,0 +1,28 @@
+import { expect, test } from "vitest";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings";
+
+const storage = () => {
+  const items = new Map<string, string>();
+  return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), items };
+};
+
+test("settings are kept on the device", () => {
+  const store = storage();
+  expect(loadSettings(store)).toEqual({ kitchenMeasures: false });
+  saveSettings(store, { kitchenMeasures: true });
+  expect(loadSettings(store)).toEqual({ kitchenMeasures: true });
+});
+
+test("anything else kept there gives the defaults", () => {
+  const store = storage();
+  for (const kept of ["not json", "null", "[]", "7", JSON.stringify({ kitchenMeasures: "yes" }), JSON.stringify({})]) {
+    store.items.set("keto-balance/settings/v1", kept);
+    expect(loadSettings(store)).toEqual(DEFAULT_SETTINGS);
+  }
+});
+
+test("a full or blocked storage doesn't break the app", () => {
+  const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } };
+  expect(loadSettings(blocked)).toEqual(DEFAULT_SETTINGS);
+  expect(() => saveSettings(blocked, { kitchenMeasures: true })).not.toThrow();
+});

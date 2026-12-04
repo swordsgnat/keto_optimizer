@@ -185,6 +185,316 @@
    }
   },
   {
+   "name": "breakfast in kitchen measures",
+   "about": "For cooking without a scale: whole eggs (50 g), strips of bacon (8 g) and half tablespoons of butter (7.1 g), each its own step.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "step": 50
+     },
+     {
+      "name": "Bacon",
+      "per100": {
+       "fat": 35.1,
+       "protein": 33.9,
+       "carbs": 1.7,
+       "fiber": 0,
+       "kcal": 468
+      },
+      "amount": 32,
+      "step": 8
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 14.2,
+      "step": 7.1
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       100.0,
+       32.0,
+       35.5
+      ],
+      "exact": [
+       64.001868,
+       32.0,
+       28.4
+      ],
+      "changed": [
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.978526,
+      "totals": {
+       "kcal": 547.295,
+       "fat": 49.5325,
+       "protein": 23.7497,
+       "carbs": 1.2853
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       100.0,
+       16.0,
+       28.4
+      ],
+      "exact": [
+       93.384144,
+       18.057662,
+       28.4
+      ],
+      "changed": [
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.979741,
+      "totals": {
+       "kcal": 421.508,
+       "fat": 38.1584,
+       "protein": 18.2654,
+       "carbs": 1.009
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "breakfast with whole eggs",
+   "about": "Only the eggs have their own step; the rest is rounded to the gram.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "step": 50
+     },
+     {
+      "name": "Bacon",
+      "per100": {
+       "fat": 35.1,
+       "protein": 33.9,
+       "carbs": 1.7,
+       "fiber": 0,
+       "kcal": 468
+      },
+      "amount": 30
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       50.0,
+       15.0,
+       18.0
+      ],
+      "exact": [
+       60.951547,
+       15.0,
+       20.0
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.023874,
+      "totals": {
+       "kcal": 270.76,
+       "fat": 24.618,
+       "protein": 11.538,
+       "carbs": 0.6258
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "eggs and cream far from 2:1, in kitchen measures",
+   "about": "Half tablespoons of cream (in ml) and sour cream, whole eggs and quarter cups of spinach. At 1:1, fewest changes cuts the eggs to 28 g; rounding keeps one egg rather than none, and moves everything to stay within 0.05 of the target.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Heavy cream",
+      "per100": {
+       "fat": 33.3,
+       "protein": 2.84,
+       "carbs": 6.67,
+       "fiber": 0,
+       "kcal": 333
+      },
+      "amount": 15,
+      "step": 7.3934
+     },
+     {
+      "name": "Sour cream",
+      "per100": {
+       "fat": 16.7,
+       "protein": 3.33,
+       "carbs": 6.67,
+       "fiber": 0,
+       "kcal": 200
+      },
+      "amount": 30,
+      "step": 7.5
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "step": 50
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 60,
+      "step": 7.5
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "fewest",
+      "amounts": [
+       81.3274,
+       22.5,
+       50.0,
+       37.5
+      ],
+      "exact": [
+       74.984833,
+       30.0,
+       28.043398,
+       60.0
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.958078,
+      "totals": {
+       "kcal": 395.9452,
+       "fat": 35.7408,
+       "protein": 10.4314,
+       "carbs": 7.8215
+      }
+     },
+     {
+      "strategy": "spread",
+      "amounts": [
+       73.934,
+       15.0,
+       50.0,
+       22.5
+      ],
+      "exact": [
+       66.855839,
+       18.016506,
+       37.794775,
+       30.259148
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.978648,
+      "totals": {
+       "kcal": 352.8752,
+       "fat": 31.9678,
+       "protein": 9.5427,
+       "carbs": 6.6136
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
    "name": "dinner to 3:1",
    "about": "Far below the target. Calories may rise by half at most, so the chicken is cut; amounts can't all stay between half and double.",
    "meal": {

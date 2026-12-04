@@ -6,9 +6,14 @@
 
 import { LIMITS, Meal, MealError, type LimitName, type MealInput, type Suggestion } from "./ketoBalance";
 import type { Per100 } from "./foodData";
+import { householdStep } from "./household";
 import { netCarbs, type Basis } from "./nutrition";
+import { DEFAULT_SETTINGS, type Settings } from "./settings";
 
-/** Amounts are rounded to this kitchen-scale step: grams, or ml for foods measured by volume. */
+/**
+ * Amounts are rounded to this kitchen-scale step: grams, or ml for foods measured by volume.
+ * With kitchen measures (settings.ts), each ingredient that has them gets its own step instead.
+ */
 export const STEP = 1;
 
 export type Like = -1 | 0 | 1;
@@ -137,19 +142,26 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
   }
 }
 
-/** The meal in Balance's input format (that of test_vectors/meals.json). */
-export function toMealInput(meal: MealState): MealInput {
+/**
+ * The meal in Balance's input format (that of test_vectors/meals.json). With kitchen measures,
+ * ingredients that have them get their own step (householdStep); the others keep STEP.
+ */
+export function toMealInput(meal: MealState, settings: Settings = DEFAULT_SETTINGS): MealInput {
   return {
-    ingredients: meal.ingredients.map((item) => ({
-      name: item.name,
-      per100: { fat: item.per100.fat, protein: item.per100.protein, carbs: item.per100.carbs, fiber: item.per100.fiber,
-                kcal: item.per100.kcal },
-      amount: item.amount,
-      min: item.min,
-      max: item.max,
-      locked: item.locked,
-      like: item.like,
-    })),
+    ingredients: meal.ingredients.map((item) => {
+      const step = settings.kitchenMeasures ? householdStep(item, item.amount) : null;
+      return {
+        name: item.name,
+        per100: { fat: item.per100.fat, protein: item.per100.protein, carbs: item.per100.carbs, fiber: item.per100.fiber,
+                  kcal: item.per100.kcal },
+        amount: item.amount,
+        min: item.min,
+        max: item.max,
+        locked: item.locked,
+        like: item.like,
+        ...(step !== null ? { step } : {}),
+      };
+    }),
     goals: {
       ratio: meal.goals.ratio,
       netCarbs: meal.goals.netCarbs,

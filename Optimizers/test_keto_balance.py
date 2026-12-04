@@ -170,6 +170,34 @@ class BalanceTests(unittest.TestCase):
         for meal in (two_foods(calories=-0.1), two_foods(amounts=0.5), two_foods(calories=True)):
             self.assertEqual(kb.balance(meal)["status"], "invalid", meal)
 
+    def test_each_ingredient_can_have_its_own_step(self):
+        # protein by 3 g, fat by 4 g: 2:1 needs fat = 2 * protein, and the closest such amounts on
+        # both steps are 6 and 12 (3 and 8 would be 2.67:1, outside even 4 times the tolerance);
+        # both strategies come to them, so they're suggested once
+        result = kb.balance(two_foods(step=1, protein_options={"step": 3}, fat_options={"step": 4}))
+        self.assertEqual([(s["amounts"], s["rounded"]) for s in result["suggestions"]], [([6, 12], True)])
+        # without the meal's step, only ingredients with their own are rounded: spread's exact
+        # (4, 8) becomes (4, 9), 2.25:1, within the meal's tolerance of 0.3
+        meal = {**two_foods(fat_options={"step": 3}), "tolerance": 0.3}
+        self.assertEqual(kb.Meal(meal).steps, [None, 3])
+        self.assertEqual(by_strategy(kb.balance(meal))["spread"]["amounts"], [4, 9])
+        for bad in ({"step": 0}, {"step": -1}, {"step": True}):
+            self.assertEqual(kb.balance(two_foods(protein_options=bad))["status"], "invalid")
+
+    def test_rounding_keeps_what_the_exact_amounts_keep(self):
+        # 5 g of egg is a tenth of an egg: rounded to whole eggs, it's one egg, not none, and
+        # the protein and fat move to keep 2:1
+        egg = {"fat": 10, "protein": 13, "carbs": 0, "fiber": 0, "kcal": 142}
+        data = two_foods(protein=30, fat=60.8, step=1)
+        data["ingredients"].append({"name": "Egg", "per100": egg, "amount": 5, "step": 50})
+        meal = kb.Meal(data)
+        everything = {0, 1, 2}
+        self.assertEqual(kb.round_to_steps(meal, [30, 60.8, 5], everything, meal.tolerance)[2], 50)
+        # none when the exact amounts have none, or when its limits allow less than one egg
+        self.assertEqual(kb.round_to_steps(meal, [30, 61.3, 0], everything, meal.tolerance)[2], 0)
+        data["ingredients"][2]["max"] = 30
+        self.assertEqual(kb.round_to_steps(kb.Meal(data), [30, 60.8, 5], everything, meal.tolerance)[2], 0)
+
     def test_ratio_range(self):
         meal = kb.Meal(two_foods())
         self.assertEqual(kb.ratio_range(meal), (0.0, math.inf))
@@ -212,7 +240,7 @@ class BalanceTests(unittest.TestCase):
                     if meal.locked[i]:
                         self.assertEqual(amount, meal.amount[i])
                     if suggestion["rounded"] and i in suggestion["changed"]:
-                        self.assertAlmostEqual(amount / meal.step, round(amount / meal.step))
+                        self.assertAlmostEqual(amount / meal.steps[i], round(amount / meal.steps[i]))
 
 
 class VectorTests(unittest.TestCase):

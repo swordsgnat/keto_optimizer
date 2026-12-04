@@ -8,11 +8,13 @@ import type { BalanceRun } from "./hooks";
 interface Props {
   run: BalanceRun;
   meal: MealState;   // the meal that was balanced (runs are shown only while it's unchanged)
+  /** Balance rounded to kitchen measures, which are then shown for the amounts now as well. */
+  kitchenMeasures: boolean;
   onUse: (suggestion: Suggestion) => void;
 }
 
 /** Balance's answer: suggestions to choose from, or why the meal can't reach its goals. */
-export function Suggestions({ run, meal, onUse }: Props) {
+export function Suggestions({ run, meal, kitchenMeasures, onUse }: Props) {
   if (run.running) {
     return (
       <p className="busy" role="status">
@@ -57,16 +59,17 @@ export function Suggestions({ run, meal, onUse }: Props) {
       <h2 id="suggestions-title">{result.suggestions.length === 1 ? "Suggestion" : "Suggestions"}</h2>
       <ol>
         {result.suggestions.map((suggestion) => (
-          <SuggestionCard key={suggestion.strategy} suggestion={suggestion} meal={meal} onUse={onUse} />
+          <SuggestionCard key={suggestion.strategy} suggestion={suggestion} meal={meal} kitchenMeasures={kitchenMeasures}
+                          onUse={onUse} />
         ))}
       </ol>
     </section>
   );
 }
 
-function SuggestionCard({ suggestion, meal, onUse }: { suggestion: Suggestion; meal: MealState; onUse: Props["onUse"] }) {
+function SuggestionCard({ suggestion, meal, kitchenMeasures, onUse }: Omit<Props, "run"> & { suggestion: Suggestion }) {
   const strategy = STRATEGIES[suggestion.strategy];
-  const note = roundingNote(suggestion);
+  const note = roundingNote(suggestion, kitchenMeasures);
   const titleId = `suggestion-${suggestion.strategy}`;
   const unchanged = meal.ingredients.length - suggestion.changed.length;
   return (
@@ -88,11 +91,13 @@ function SuggestionCard({ suggestion, meal, onUse }: { suggestion: Suggestion; m
           {suggestion.changed.map((i) => {
             const item = meal.ingredients[i];
             const household = householdAmount(item, suggestion.amounts[i]);
+            const before = kitchenMeasures ? householdAmount(item, item.amount) : null;
             return (
               <tr key={item.id}>
                 <th scope="row">{item.name}</th>
                 <td>
                   {formatAmount(item.amount)} {item.basis}
+                  {before !== null && <span className="household">≈ {before}</span>}
                 </td>
                 <td>
                   <strong>

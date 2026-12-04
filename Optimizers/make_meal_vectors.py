@@ -26,6 +26,9 @@ ASPARAGUS = {"fat": 0.12, "protein": 2.2, "carbs": 3.88, "fiber": 2.1, "kcal": 2
 AVOCADO = {"fat": 14.7, "protein": 2, "carbs": 8.53, "fiber": 6.7, "kcal": 160}      # 171705
 SPINACH = {"fat": 0.39, "protein": 2.86, "carbs": 3.63, "fiber": 2.2, "kcal": 23}    # 168462
 CHEDDAR = {"fat": 33.3, "protein": 22.9, "carbs": 3.37, "fiber": 0, "kcal": 403}     # 173414
+# From USDA branded labels (fdcId): per 100 ml for the cream, per 100 g for the sour cream
+LABEL_CREAM = {"fat": 33.3, "protein": 2.84, "carbs": 6.67, "fiber": 0, "kcal": 333}      # 2621971
+LABEL_SOUR_CREAM = {"fat": 16.7, "protein": 3.33, "carbs": 6.67, "fiber": 0, "kcal": 200}  # 2553778
 
 
 def item(name, per100, amount, **options):
@@ -45,6 +48,21 @@ CASES = [
      "alone (3.5 times as much), spread shares the change.",
      {"ingredients": [item("Eggs", EGGS, 100), item("Bacon", BACON, 30), item("Butter", BUTTER, 10)],
       "goals": {"ratio": 2}, "step": 1, "calorieRange": False, "amountRange": False}),
+    ("breakfast in kitchen measures", "For cooking without a scale: whole eggs (50 g), strips of bacon (8 g) "
+     "and half tablespoons of butter (7.1 g), each its own step.",
+     {"ingredients": [item("Eggs", EGGS, 100, step=50), item("Bacon", BACON, 32, step=8),
+                      item("Butter", BUTTER, 14.2, step=7.1)],
+      "goals": {"ratio": 2}, "step": 1}),
+    ("breakfast with whole eggs", "Only the eggs have their own step; the rest is rounded to the gram.",
+     {"ingredients": [item("Eggs", EGGS, 100, step=50), item("Bacon", BACON, 30), item("Butter", BUTTER, 10)],
+      "goals": {"ratio": 2}, "step": 1}),
+    ("eggs and cream far from 2:1, in kitchen measures", "Half tablespoons of cream (in ml) and sour cream, "
+     "whole eggs and quarter cups of spinach. At 1:1, fewest changes cuts the eggs to 28 g; rounding keeps "
+     "one egg rather than none, and moves everything to stay within 0.05 of the target.",
+     {"ingredients": [item("Heavy cream", LABEL_CREAM, 15, step=7.3934),
+                      item("Sour cream", LABEL_SOUR_CREAM, 30, step=7.5), item("Eggs", EGGS, 100, step=50),
+                      item("Spinach", SPINACH, 60, step=7.5)],
+      "goals": {"ratio": 2}, "step": 1}),
     ("dinner to 3:1", "Far below the target. Calories may rise by half at most, so the chicken is cut; "
      "amounts can't all stay between half and double.",
      {"ingredients": chicken_dinner(), "goals": {"ratio": 3}, "step": 1}),
