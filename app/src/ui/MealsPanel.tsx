@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { formatRatio } from "../format";
+import { formatDate, formatRatio } from "../format";
 import type { MealState } from "../meal";
 import { deleteSavedMeal, loadSavedMeals, saveMealAs, type SavedMeal } from "../savedMeals";
 import { DayPlanSection } from "./DayPlan";
@@ -71,7 +71,7 @@ export function MealsPanel({ meal, version, onSaved, onOpen, onDeleted, onClose 
                 <span className="muted">
                   {" "}
                   · {saved.meal.ingredients.length} {saved.meal.ingredients.length === 1 ? "ingredient" : "ingredients"} · goal{" "}
-                  {formatRatio(saved.meal.goals.ratio)} · saved {new Date(saved.saved).toLocaleDateString()}
+                  {formatRatio(saved.meal.goals.ratio)} · saved {formatDate(saved.saved)}
                 </span>
               </div>
               <div className="actions">

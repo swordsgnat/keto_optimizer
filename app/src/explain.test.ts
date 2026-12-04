@@ -50,6 +50,12 @@ test("the wording names the foods and numbers", () => {
   expect(explainProblem({ code: "something-new" }).headline).toBe("This meal can't be balanced.");
 });
 
+test("a carbs limit is called as Goals counts carbs", () => {
+  const problem: Problem = { code: "limits-conflict", conflicts: [{ limit: "carbs", side: "max", value: 20, closest: 26 }] };
+  expect(explainProblem(problem, 2, true).details).toEqual(["Net carbs of at most 20 g: the closest this meal can come at 2:1 is 26 g."]);
+  expect(explainProblem(problem, 2).details).toEqual(["Carbs of at most 20 g: the closest this meal can come at 2:1 is 26 g."]);
+});
+
 test("rounding notes", () => {
   const base: Suggestion = { strategy: "fewest", amounts: [1], exact: [1], changed: [0], rounded: true, tolerance: 0.05,
                              ratio: 2.01, totals: { kcal: 1, fat: 1, protein: 1, carbs: 1 } };

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore 
 import { flushSync } from "react-dom";
 import type { Suggestion } from "../ketoBalance";
 import { EMPTY_MEAL, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize, type MealAction } from "../meal";
+import { formatDate } from "../format";
 import { restoreSavedMeal } from "../savedMeals";
 import { newVersion } from "../serviceWorker";
 import { loadSettings, saveSettings, type Settings } from "../settings";
@@ -173,7 +174,7 @@ export function App() {
         </p>
         <p>
           Food values from USDA FoodData Central
-          {food.data !== null && ` (branded foods as of ${food.data.meta.sources.branded})`}, and, for products it doesn't
+          {food.data !== null && ` (branded foods as of ${formatDate(food.data.meta.sources.branded)})`}, and, for products it doesn't
           have, from{" "}
           <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
             Open Food Facts

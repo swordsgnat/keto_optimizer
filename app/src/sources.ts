@@ -7,7 +7,7 @@
 
 import { barcodeKeys, digitsAdded, typedCandidates } from "./barcodes";
 import type { BarcodeProduct, FoodData, GenericFood, Per100 } from "./foodData";
-import { displayName, formatGrams, formatKcal } from "./format";
+import { displayName, formatDate, formatGrams, formatKcal } from "./format";
 import type { LabelResult } from "./labelEntry";
 import { createIngredient, type Ingredient, type Source } from "./meal";
 import type { MyProduct } from "./myProducts";
@@ -140,7 +140,7 @@ export function describeSource(source: Source): { text: string; link: string | n
         link: FDC_PAGE.replace("{}", String(source.fdcId)),
       };
     case "off":
-      return { text: `Open Food Facts${source.lastEdited === null ? "" : `, last edited ${source.lastEdited}`}`, link: source.url };
+      return { text: `Open Food Facts${source.lastEdited === null ? "" : `, last edited ${formatDate(source.lastEdited)}`}`, link: source.url };
     case "generic":
       return { text: DATASETS[source.dataset], link: FDC_PAGE.replace("{}", String(source.id)) };
     case "label":

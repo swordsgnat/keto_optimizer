@@ -69,6 +69,8 @@ export interface BalanceRun {
   key: string;
   ids: string[];
   goalRatio: number;
+  /** Whether the meal counts net carbs, to name a carbs limit as Goals does. */
+  netCarbs: boolean;
   running: boolean;
   result: BalanceResult | null;
   error: string | null;
@@ -84,7 +86,8 @@ export function useBalance(meal: MealState, settings: Settings): { run: BalanceR
   const start = useCallback(() => {
     const input = toMealInput(meal, settings);
     const runKey = JSON.stringify(input);
-    setRun({ key: runKey, ids: meal.ingredients.map((item) => item.id), goalRatio: meal.goals.ratio, running: true,
+    setRun({ key: runKey, ids: meal.ingredients.map((item) => item.id), goalRatio: meal.goals.ratio, netCarbs: meal.goals.netCarbs,
+             running: true,
              result: null, error: null });
     const finish = (changes: Partial<BalanceRun>) =>
       setRun((current) => (current !== null && current.key === runKey ? { ...current, ...changes, running: false } : current));

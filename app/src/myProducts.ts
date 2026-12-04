@@ -5,6 +5,7 @@
  */
 
 import type { Per100 } from "./foodData";
+import { localDate } from "./format";
 import type { Basis } from "./nutrition";
 
 export interface MyProduct {
@@ -13,7 +14,7 @@ export interface MyProduct {
   basis: Basis;
   per100: Per100;
   serving: number | null;
-  saved: string;   // date, YYYY-MM-DD
+  saved: string;   // date on the device's calendar, YYYY-MM-DD
 }
 
 const STORAGE_KEY = "keto-balance/products/v1";
@@ -42,7 +43,7 @@ export function findMyProduct(storage: Store, keys: readonly string[]): [key: st
 
 export function saveMyProduct(storage: Store, key: string, product: Omit<MyProduct, "saved">, today = new Date()): void {
   const products = loadMyProducts(storage);
-  products[key] = { ...product, saved: today.toISOString().slice(0, 10) };
+  products[key] = { ...product, saved: localDate(today) };
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(products));
   } catch {

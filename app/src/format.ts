@@ -44,6 +44,32 @@ export function parseAmount(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+const NBSP = "\u00a0";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A date as "29 Oct 2026": the day, the month's abbreviation, then the year (the user's choice,
+ * 2026-12-04, as clearer than 2026-10-29 or a device's 10/29/2026). Takes a date as stored
+ * ("2026-10-29") or a time ("2026-12-04T08:00:00.000Z", shown on the device's calendar);
+ * anything else is shown as it is. No-break spaces keep a date on one line.
+ */
+export function formatDate(value: string): string {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (date !== null) {
+    const month = MONTHS[Number(date[2]) - 1];
+    return month === undefined ? value : [Number(date[3]), month, date[1]].join(NBSP);
+  }
+  const time = /^\d{4}-\d{2}-\d{2}T/.test(value) ? new Date(value) : null;
+  if (time === null || Number.isNaN(time.getTime())) return value;
+  return [time.getDate(), MONTHS[time.getMonth()], time.getFullYear()].join(NBSP);
+}
+
+/** A day on the device's calendar, as dates are stored: "2026-12-04" (toISOString gives the day in UTC). */
+export function localDate(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
 /** Title case for names printed in capitals ("SIGGI'S SKYR" is "Siggi's Skyr"); other names are kept. */
 export function displayName(name: string): string {
   if (name !== name.toUpperCase() || !/[A-Z]/.test(name)) return name;

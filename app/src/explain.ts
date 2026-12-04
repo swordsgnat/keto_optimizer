@@ -27,18 +27,22 @@ function limitAmount(name: LimitName, value: number): string {
 /** The calorie range Balance keeps unless the user sets calorie limits (see keto_balance's CALORIE_RANGE). */
 export const KEPT_CALORIES = `within ${CALORIE_RANGE * 100}% of what the meal has now`;
 
-function conflictText(conflict: Conflict, target: number | null): string {
+function conflictText(conflict: Conflict, target: number | null, netCarbs: boolean): string {
   const bound = `${conflict.side === "min" ? "at least" : "at most"} ${limitAmount(conflict.limit, conflict.value)}`;
+  const name = conflict.limit === "carbs" && netCarbs ? "Net carbs" : LIMIT_NAMES[conflict.limit];
   const limit = conflict.default
     ? `Calories ${KEPT_CALORIES}, so ${bound} (or set your own limits in Goals)`
-    : `${LIMIT_NAMES[conflict.limit]} of ${bound}`;
+    : `${name} of ${bound}`;
   const at = target === null ? "" : ` at ${formatRatio(target)}`;
   if (conflict.closest === null) return `${limit}: without it, the meal could reach the goal.`;
   return `${limit}: the closest this meal can come${at} is ${limitAmount(conflict.limit, conflict.closest)}.`;
 }
 
-/** Why a meal can't be balanced, from the problem in Balance's result and the meal's goal ratio. */
-export function explainProblem(problem: Problem, goalRatio: number | null = null): Explanation {
+/**
+ * Why a meal can't be balanced, from the problem in Balance's result and the meal's goals: its
+ * ratio, and whether carbs count as net carbs (a carbs limit is then called "Net carbs", as in Goals).
+ */
+export function explainProblem(problem: Problem, goalRatio: number | null = null, netCarbs = false): Explanation {
   const value = (key: string): number | null => (typeof problem[key] === "number" ? (problem[key] as number) : null);
   const text = (key: string): string => String(problem[key] ?? "");
   const ratio = (key: string): string => formatRatio(value(key));
@@ -119,7 +123,7 @@ export function explainProblem(problem: Problem, goalRatio: number | null = null
       return {
         headline: "The ratio can be reached, but not within every limit.",
         advice: conflicts.length === 1 ? "Loosen this limit:" : "Loosen one of these limits:",
-        details: conflicts.map((conflict) => conflictText(conflict, targetValue)),
+        details: conflicts.map((conflict) => conflictText(conflict, targetValue, netCarbs)),
       };
     }
     default:

@@ -27,7 +27,7 @@ export function balanceNews(run: BalanceRun | null): string {
   const result = run.result;
   if (result.status === "balanced") return BALANCED;
   if (result.status !== "ok" || result.problem !== null) {
-    return explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio).headline;
+    return explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio, run.netCarbs).headline;
   }
   const count = result.suggestions.length;
   return count === 1 ? "One suggestion, below." : `${count} suggestions, below.`;
@@ -53,7 +53,7 @@ export function Suggestions({ run, meal, kitchenMeasures, onUse }: Props) {
     );
   }
   if (result.status !== "ok" || result.problem !== null) {
-    const explanation = explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio);
+    const explanation = explainProblem(result.problem ?? { code: "unknown" }, run.goalRatio, run.netCarbs);
     return (
       <div className="card problem">
         <h2>{explanation.headline}</h2>

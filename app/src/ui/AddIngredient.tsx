@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { asPrinted, barcodeKeys, offCode, typedCandidates } from "../barcodes";
 import { compareWithOff } from "../compare";
 import { searchFoods, type BarcodeProduct, type GenericFood, type Per100 } from "../foodData";
-import { displayName, formatAmount, formatGrams, formatKcal, formatRatio } from "../format";
+import { displayName, formatAmount, formatDate, formatGrams, formatKcal, formatRatio } from "../format";
 import { householdAmount } from "../household";
 import { EMPTY_LABEL, labelFormFrom, readLabel, type LabelField, type LabelForm } from "../labelEntry";
 import { foodRatio, type Ingredient } from "../meal";
@@ -23,11 +23,18 @@ type Tab = "barcode" | "search" | "label";
 const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it "
   + "from the label. (To look up any barcode offline, download all products in Goals while you're online.)";
 
-/** Why something failed, for "Couldn't…" messages; offline says so. */
-function failure(error: unknown, offline = "you're offline"): string {
-  if (!navigator.onLine) return offline;
-  return error instanceof Error ? error.message : String(error);
+/** Said for any failure but being offline, in place of the technical details (decided by the user, 2026-12-04). */
+const TECHNICAL = "there was a technical error. Try again, or enter it from the label.";
+
+/** Whether something failed for being offline; any other failure's details go to the console. */
+function wasOffline(error: unknown): boolean {
+  if (!navigator.onLine) return true;
+  console.error(error);
+  return false;
 }
+
+/** "Couldn't reach Open Food Facts", saying so when it's for being offline. */
+const offFailure = (offline: boolean) => `Couldn't reach Open Food Facts${offline ? ": you're offline" : ""}.`;
 
 const TABS: [Tab, string][] = [
   ["barcode", "Barcode"],
@@ -151,7 +158,7 @@ type Guessed = { code: string; added: string } | null;
 type BarcodeState =
   | { kind: "idle" }
   | { kind: "looking" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; offline: boolean }
   | { kind: "mine"; key: string; product: MyProduct }
   | { kind: "usda"; key: string; product: BarcodeProduct; added: string | null }
   | Exclude<BarcodeLookup, { kind: "found" | "missing" }>
@@ -159,7 +166,7 @@ type BarcodeState =
   | { kind: "off-looking"; key: string; guessed: Guessed }
   | { kind: "off"; key: string; product: OffProduct; guessed: Guessed }
   | { kind: "off-missing"; key: string; guessed: Guessed }
-  | { kind: "off-error"; key: string; guessed: Guessed; message: string };
+  | { kind: "off-error"; key: string; guessed: Guessed; offline: boolean };
 
 /** A key as the package prints it: 12 digits for a UPC-A, 13 for an EAN-13, 8 for an EAN-8. */
 function printed(key: string): string {
@@ -200,7 +207,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       if (found.kind === "missing") await askOpenFoodFacts(found.key, found.guessed, show);
       else show(found.kind === "found" ? { kind: "usda", key: found.key, product: found.product, added: null } : found);
     } catch (error) {
-      show({ kind: "error", message: failure(error, OFFLINE) });
+      show({ kind: "error", offline: wasOffline(error) });
     }
   };
   const lookUp = (event: FormEvent) => {
@@ -220,7 +227,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
       const product = await fetchOffProduct(key);
       show(product === null ? { kind: "off-missing", key, guessed } : { kind: "off", key, product, guessed });
     } catch (error) {
-      show({ kind: "off-error", key, guessed, message: failure(error) });
+      show({ kind: "off-error", key, guessed, offline: wasOffline(error) });
     }
   };
   /** What USDA's data said, before what Open Food Facts says. */
@@ -272,7 +279,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
         {state.kind === "looking" && <p className="busy">Looking it up…</p>}
         {state.kind === "error" && (
           <div>
-            <p className="error">The lookup didn't work: {state.message}</p>
+            <p className="error">The lookup didn't work: {state.offline ? OFFLINE : TECHNICAL}</p>
             <button type="button" className="secondary" onClick={() => fromScratch(null)}>
               Enter from the label
             </button>
@@ -350,7 +357,7 @@ function BarcodeTab({ food, netCarbs, onAdd, onEnterLabel }: {
         {state.kind === "off-error" && (
           <div>
             <p>{notInUsda(state.key, state.guessed)}</p>
-            <p className="error">Couldn't reach Open Food Facts ({state.message}).</p>
+            <p className="error">{offFailure(state.offline)}</p>
             <div className="actions">
               <button type="button" className="secondary" onClick={() => askOpenFoodFacts(state.key, state.guessed, begin())}>
                 Try again
@@ -497,7 +504,7 @@ type OffCheck =
   | { kind: "idle" }
   | { kind: "looking" }
   | { kind: "missing" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; offline: boolean }
   | { kind: "found"; product: OffProduct };
 
 type ValuesFrom = "usda" | "off";
@@ -535,7 +542,7 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
       const found = await fetchOffProduct(code);
       setCheck(found === null ? { kind: "missing" } : { kind: "found", product: found });
     } catch (error) {
-      setCheck({ kind: "error", message: failure(error) });
+      setCheck({ kind: "error", offline: wasOffline(error) });
     }
   };
   // Open Food Facts' values, when the user picked them (taken as per 100 of USDA's basis if it doesn't say).
@@ -577,7 +584,7 @@ function UsdaCard({ code, product, netCarbs, food, onAdd, onEdit, onAddOff, onEd
           {check.kind === "missing" && <p className="muted">Open Food Facts doesn't have this product.</p>}
           {check.kind === "error" && (
             <p className="error">
-              Couldn't reach Open Food Facts ({check.message}).{" "}
+              {offFailure(check.offline)}{" "}
               <button type="button" className="link-button" onClick={compare}>
                 Try again
               </button>
@@ -713,7 +720,7 @@ function OffCredit({ product }: { product: OffProduct }) {
       <a href={product.url} target="_blank" rel="noreferrer">
         Open Food Facts
       </a>
-      {product.lastEdited !== null && <>, last edited {product.lastEdited}</>}, under the Open Database License.
+      {product.lastEdited !== null && <>, last edited {formatDate(product.lastEdited)}</>}, under the Open Database License.
     </p>
   );
 }
@@ -730,7 +737,7 @@ function MyProductCard({ code, product, netCarbs, onAdd, onEdit }: {
       <CardTitle>{product.name}</CardTitle>
       {product.brand !== null && <p className="brand">{product.brand}</p>}
       <p className="muted">
-        Barcode {printed(code)} · your values from the package, saved on this device on {product.saved}
+        Barcode {printed(code)} · your values from the package, saved on this device on {formatDate(product.saved)}
       </p>
       <Facts per100={product.per100} basis={product.basis} serving={product.serving} servingLabel={null} netCarbs={netCarbs} />
       <div className="actions">

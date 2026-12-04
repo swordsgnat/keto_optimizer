@@ -21,7 +21,7 @@ Every piece of text the app shows or reads out, screen by screen, as it is on 4 
 The public release depends on these four.
 
 - **Not medical advice.** Keto Balance helps plan meals for a general keto diet. If you follow a ketogenic diet for a medical condition, follow your care team's plan.
-- Food values from USDA FoodData Central (branded foods as of {2026-10-29}), and, for products it doesn't have, from Open Food Facts under the Open Database License. *(the brackets appear once the food data has loaded; "Open Food Facts" links to its website)*
+- Food values from USDA FoodData Central (branded foods as of {29 Oct 2026}), and, for products it doesn't have, from Open Food Facts under the Open Database License. *(the brackets appear once the food data has loaded; "Open Food Facts" links to its website)*
 - Privacy: your meals and saved products stay on this device. A barcode is sent to Open Food Facts when it isn't in the app's own data, or when you compare a product's values with theirs.
 - By Tanner Lindsay and Nathaniel Cope · MIT License
 
@@ -136,8 +136,8 @@ A headline, then advice under it. {goal} is the goal ratio.
   Balance keeps calories within 50% of what the meal has now, so at most {kcal} kcal here. Let more amounts change or loosen their limits, choose a goal closer to the meal's ratio, or set your own calorie limits in Goals. *("at least" when it would need fewer calories)*
 - The ratio can be reached, but not within every limit.
   Loosen this limit: *("Loosen one of these limits:" for more than one), then one line for each:*
-  - {Calories, Fat, Protein or Carbs} of at least {amount}: the closest this meal can come at {goal} is {amount}. *("at most" for an upper limit)*
-  - {Calories, Fat, Protein or Carbs} of at most {amount}: without it, the meal could reach the goal. *(when the closest can't be worked out)*
+  - {Calories, Fat, Protein or Net carbs} of at least {amount}: the closest this meal can come at {goal} is {amount}. *("at most" for an upper limit; "Carbs" in place of "Net carbs" when carbs count as total carbs)*
+  - {Calories, Fat, Protein or Net carbs} of at most {amount}: without it, the meal could reach the goal. *(when the closest can't be worked out)*
   - Calories within 50% of what the meal has now, so at most {kcal} kcal (or set your own limits in Goals): the closest this meal can come at {goal} is {kcal} kcal. *(the calorie range Balance keeps unless you set calorie limits)*
 - These goals can't all be met together.
   The amounts you're keeping and the limits rule each other out. Let more amounts change, or loosen a limit.
@@ -195,7 +195,8 @@ The camera:
 Looking it up:
 
 - That isn't a valid barcode. Check the digits, including the small ones printed at the start and end.
-- The lookup didn't work: {reason} *(with an "Enter from the label" button)*. Offline, {reason} is: you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it from the label. (To look up any barcode offline, download all products in Goals while you're online.)
+- The lookup didn't work: there was a technical error. Try again, or enter it from the label. *(with an "Enter from the label" button)*
+- The lookup didn't work: you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it from the label. (To look up any barcode offline, download all products in Goals while you're online.) *(the same, offline)*
 
 Typed with digits missing:
 
@@ -211,7 +212,7 @@ Not in USDA's data:
 - … Open Food Facts has it: *("has this product for it:" when digits were added; "…" is the sentence above)*
 - … Open Food Facts doesn't have it either. Enter its values from the label. *("Check the digits on the package, or enter its values from the label." when digits were added)*
 - Enter from the label *(button)*
-- Couldn't reach Open Food Facts ({reason}). *(with Try again and Enter from the label; {reason} is "you're offline", or a technical message such as "Open Food Facts answered 503")*
+- Couldn't reach Open Food Facts. *(with Try again and Enter from the label; "Couldn't reach Open Food Facts: you're offline." when offline)*
 
 ### A product's card
 
@@ -236,7 +237,7 @@ After "Compare with Open Food Facts":
 
 - Asking Open Food Facts…
 - Open Food Facts doesn't have this product.
-- Couldn't reach Open Food Facts ({reason}). Try again *(link)*
+- Couldn't reach Open Food Facts. Try again *(link; "Couldn't reach Open Food Facts: you're offline." when offline)*
 - Compared with Open Food Facts *(heading)*
 - Per serving ({amount} {unit}) *(the table's caption; "Per 100 {unit}" without a serving)*
 - USDA · Open Food Facts *(columns)*
@@ -248,7 +249,7 @@ After "Compare with Open Food Facts":
 - USDA gives this product's values per 100 {unit} and Open Food Facts per 100 {other unit}, so they can't be compared directly. Open Food Facts' values: *(then its values, as on a card)*
 - Open Food Facts' values don't add up: the calories don't fit the fat, protein and carbs.
 - Open Food Facts has this product, but its nutrition facts can't be used.
-- From Open Food Facts, last edited {2025-03-14}, under the Open Database License. *("Open Food Facts" links to the product's page)*
+- From Open Food Facts, last edited {14 Mar 2025}, under the Open Database License. *("Open Food Facts" links to the product's page)*
 - Use the values from *(heading)*: USDA · Open Food Facts
 
 A product from Open Food Facts:
@@ -260,14 +261,14 @@ A product from Open Food Facts:
 - Per 100 g · Per 100 ml *(choices)*
 - Per serving, Per 100 {unit} and Ratio on its own, as above *("Per 100 g or ml" until chosen)*
 - These values don't add up: the calories don't fit the fat, protein and carbs. Check them against your package, and edit them if they differ.
-- From Open Food Facts, last edited {2025-03-14}, under the Open Database License.
+- From Open Food Facts, last edited {14 Mar 2025}, under the Open Database License.
 - Add · Edit to match my package *(buttons)*
 - Open Food Facts has this product, but its nutrition facts can't be used. Enter them from the label. *(with an "Enter from the label" button)*
 
 A product you entered or corrected before:
 
 - {name}, with {brand} under it
-- Barcode {barcode} · your values from the package, saved on this device on {2026-12-03}
+- Barcode {barcode} · your values from the package, saved on this device on {3 Dec 2026}
 - Per serving, Per 100 {unit} and Ratio on its own, as above
 - Add · Edit *(buttons)*
 
@@ -385,7 +386,7 @@ After picking a food:
 - Saved, replacing the earlier "{name}".
 - The meal couldn't be saved: the browser's storage is full or turned off.
 - No saved meals yet. They're kept on this device only.
-- {name} · {n} ingredients · goal {ratio} · saved {date} *("1 ingredient"; the date in the device's own format, such as 12/4/2026)*
+- {name} · {n} ingredients · goal {ratio} · saved {date} *("1 ingredient"; the date as in 4 Dec 2026)*
 - Open · Delete *(buttons; Delete is **read out** as "Delete {name}")*
 - Done *(button)*
 
@@ -409,7 +410,7 @@ In an ingredient's Options and on cards:
 
 - USDA Branded Foods, label data from {year}
 - USDA Branded Foods, label data from {year}; zeros on the label filled in from USDA's lab values *(followed by ` for "{lab food}"` when you picked the food)*
-- Open Food Facts, last edited {2025-03-14}
+- Open Food Facts, last edited {14 Mar 2025}
 - USDA SR Legacy · USDA Foundation Foods · USDA survey foods (FNDDS) *(foods found by searching)*
 - Entered from the label
 - From your package, saved on this device
@@ -431,14 +432,13 @@ They show inside the messages above, only when something is broken:
 - couldn't load the food data ({file}: {status code})
 - the food data is missing; build it with Food_Data/food_data.py
 - the food data is in format {n}, but this app reads format {n}
-- Open Food Facts answered {status code}
 - Balance's own errors, as they come
 
-## Things I noticed
+## Decided (4 Dec 2026)
 
-Not changed; for you to decide:
+From your notes on "Things I noticed", now in the app:
 
-1. Dates are written two ways: the footer, Open Food Facts and your saved products use 2026-10-29, and saved meals use the device's own format (12/4/2026). One style everywhere, such as "29 Oct 2026"?
-2. In Balance's explanations a carbs limit is called "Carbs", even when carbs count as net carbs and Goals calls it "Net carbs".
-3. When Open Food Facts' server answers with an error, the message names it twice: "Couldn't reach Open Food Facts (Open Food Facts answered 503)."
-4. "The lookup didn't work: {reason}" ends without a full stop when the reason is a technical message.
+1. Dates read "29 Oct 2026" everywhere: the footer, Open Food Facts' "last edited", your saved products and saved meals.
+2. In Balance's explanations, a carbs limit is "Net carbs" when carbs count as net carbs, as in Goals.
+3. "Couldn't reach Open Food Facts." without the technical reason; offline, it says "Couldn't reach Open Food Facts: you're offline."
+4. A lookup that fails for anything but being offline says "there was a technical error" (see "Looking it up"); the details go to the browser's console.
