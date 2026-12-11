@@ -25,6 +25,7 @@ Keto Balance is a web app in TypeScript, with React, built with Vite. It runs en
 | `app/sw/sw.js` | The service worker, which keeps the app on the device so that it can be installed and used offline. |
 | `app/scripts/serviceWorkerPlugin.ts` | The build step that fills the service worker in with the app's files and version. |
 | `app/scripts/licensesPlugin.ts` | The build step that makes the app's "Open-source licenses" page, `licenses.html`. |
+| `app/vite.config.ts` | The build's settings: those two steps, and the script that sets the page's colors before it's drawn (`theme.ts`). |
 | `app/licenses/` | Licenses of code compiled into the app's WebAssembly files, which their packages don't include, for that page. |
 | `app/scripts/browserCheck.mjs`, `offlineCheck.mjs`, `cdp.mjs` | End-to-end checks of the built app in headless Edge. |
 | `app/public/` | The icons and the web app manifest. The food data is built into `app/public/data/`, which isn't committed. |
@@ -118,7 +119,7 @@ The publishing workflow runs the first three each time it publishes the app.
 
 The last two drive headless Microsoft Edge, where Windows installs it, through its DevTools protocol (`cdp.mjs`, which needs no extra packages). On other systems, or to use Chrome, add `--browser <path to the browser>`. They need the food data and the built app, print PASS or FAIL for each step, and save screenshots in the folder given.
 
-- **browserCheck.mjs** goes through the main uses: barcodes from a fake camera, typed, and with digits missing; Open Food Facts for barcodes USDA doesn't have, and to compare; food search; label entry; Balance and its explanations; kitchen measures; saved meals and the day plan; and keeping the meal on the device. It answers Open Food Facts requests itself, so nothing is sent (`--off` adds one real lookup). Each main screen is checked with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 A and AA and axe's best practices, in light and dark colors (what axe found goes to `accessibility.json`), and at the end it presses keys to check where the focus goes when what had it closes or goes away, then opens the open-source licenses page. It uses products from the [kitchen check](#findings-about-the-food-data), which must be in the built data.
+- **browserCheck.mjs** goes through the main uses: barcodes from a fake camera, typed, and with digits missing; Open Food Facts for barcodes USDA doesn't have, and to compare; food search; label entry; Balance, its options and its explanations; what Balance may do with each ingredient; balanced amounts that are out of date; saved meals and the day plan; keeping the meal on the device; the computer's screen, with both sides, after the phone's; and the colors. It answers Open Food Facts requests itself, so nothing is sent (`--off` adds one real lookup). Each main screen is checked with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 A and AA and axe's best practices, in dark colors and then light ones (what axe found goes to `accessibility.json`), and at the end it presses keys to check where the focus goes when what had it closes or goes away, then opens the open-source licenses page. It uses products from the [kitchen check](#findings-about-the-food-data), which must be in the built data.
 - **offlineCheck.mjs** serves `app/dist` itself, on port 4180. It checks that the browser can install the app, uses it once, then serves two new versions of the service worker to check that the app switches to them. Then it turns the network off and checks that the app still opens and works. Last, it downloads all products, and checks that a barcode never looked up is found offline, and that the open-source licenses page opens offline.
 
 Automated checks find only some accessibility problems: testing with screen readers (NVDA, VoiceOver) and with people is still to do.
@@ -133,7 +134,8 @@ Each file starts with a comment that says what it's for. The logic is in plain T
 |---|---|
 | `ketoBalance.ts` | [Balance](#balance): changes a meal's amounts as little as possible to reach its goals. |
 | `balanceWorker.ts`, `balanceClient.ts` | Run Balance in a Web Worker, so that solving never freezes the screen. |
-| `explain.ts` | Balance's results in plain language. |
+| `balanced.ts` | The balanced side: Balance's answer, kept with the meal it was found for, and whether it's out of date. |
+| `explain.ts` | Balance's options and results in plain language. |
 | `meal.ts` | The meal being built, and every change the screen can make to it (as a reducer); turns it into Balance's input, and keeps it on the device. |
 | `sources.ts` | Ingredients from each source of food values: a barcode lookup, Open Food Facts, a food without a barcode, a label typed in. |
 | `barcodes.ts` | Barcode keys (as in the data build), and the likely full barcode when digits are left out. |
@@ -147,12 +149,27 @@ Each file starts with a comment that says what it's for. The logic is in plain T
 | `household.ts` | Household measures ("≈ 3 tbsp", "≈ 2 large"), and the kitchen measures Balance can round to. |
 | `savedMeals.ts`, `dayPlan.ts` | Saved meals, and the day plan. |
 | `settings.ts` | Settings for the device rather than for one meal. |
+| `theme.ts` | The page's colors: dark, light, or the device's. |
 | `offlineProducts.ts` | Downloads every product, for looking barcodes up offline. |
 | `serviceWorker.ts` | Starts the service worker, and offers new versions of the app. |
 | `scanner.ts` | Reads barcodes with the camera. |
 | `format.ts` | Numbers, names and dates as the app shows them. |
 
-In `app/src/ui/`, `main.tsx` starts the app and `App.tsx` is the main screen. The rest are its parts: `RatioGauge.tsx`, `IngredientRow.tsx`, `Suggestions.tsx`, `AddIngredient.tsx` (adding an ingredient), `PreciseMatch.tsx`, `GoalsPanel.tsx` with `OfflineProducts.tsx`, `MealsPanel.tsx` with `DayPlan.tsx`, and `NumberField.tsx`; `hooks.ts` has the hooks they share, including the one that runs Balance.
+### The screen
+
+In `app/src/ui/`, `main.tsx` starts the app and `App.tsx` is the main screen, which goes from left to right:
+
+- **Your meal** (`MealSide.tsx`): the ingredients as typed, which can be edited, each in an `IngredientRow.tsx`.
+- **Balance** (`BalanceControl.tsx`): the goal, the button, and its "⋯" button with `BalanceOptions.tsx`.
+- **Balanced** (`BalancedSide.tsx`): the amounts Balance found, which can't be edited, or why there are none.
+
+Each side's totals are in `MealStats.tsx`. The balanced side keeps a copy of the meal it was found for (`MealState.balanced`), so it stays as it was when the meal is changed, marked "Out of date", until Balance runs again or the meal is changed back (`balanced.isCurrent`). It's saved with the meal.
+
+On a wide screen, both sides are in one CSS grid and share its rows (subgrid), so each ingredient lines up with its balanced amount, and the middle stays in view beside a long meal. Below 56rem (`useNarrow`), one side shows at a time, and the bar at the top switches between them; running Balance shows the balanced side.
+
+What opens over the screen is in `dialogs.tsx`: sheets (`AddIngredient.tsx`, `MealsPanel.tsx` with `DayPlan.tsx`, and `SettingsPanel.tsx` with `OfflineProducts.tsx`), and the popups of the "⋯" buttons (`BalanceOptions.tsx`, and `IngredientOptions.tsx` with `PreciseMatch.tsx`), which open beside their button on a wide screen and from the bottom of a narrow one. The smaller shared parts are `Choices.tsx`, `NumberField.tsx`, `Undo.tsx` and `icons.tsx`; `hooks.ts` has the shared hooks, including the one that runs Balance.
+
+The app is dark unless another choice is made in Settings. `data-theme` on the page's `html` element picks the colors in `styles.css`; a short script in the page's head sets it before anything is drawn.
 
 ### What's kept on the device
 
@@ -160,11 +177,11 @@ What the user makes stays in the browser's storage (localStorage), under keys wi
 
 | Key | What it holds |
 |---|---|
-| `keto-balance/meal/v1` | The meal on the screen. |
-| `keto-balance/saved-meals/v1` | Saved meals. |
+| `keto-balance/meal/v1` | The meal on the screen, with its balanced amounts. |
+| `keto-balance/saved-meals/v1` | Saved meals, the same way. |
 | `keto-balance/day/v1` | The day plan. |
 | `keto-balance/products/v1` | Products the user typed in or corrected, by barcode key; a lookup finds these before USDA's. |
-| `keto-balance/settings/v1` | Settings for the device. |
+| `keto-balance/settings/v1` | Settings for the device: how Balance changes meals, what it rounds to, and the colors. |
 | `keto-balance/offline/v1` | Which build of the food data was downloaded in full. |
 
 The only requests to another site go to Open Food Facts, with a barcode: when USDA's data doesn't have it, and when the user taps "Compare with Open Food Facts".
@@ -173,13 +190,14 @@ The only requests to another site go to Open Food Facts, with a barcode: when US
 
 `ketoBalance.ts` takes a meal (each ingredient's values per 100 g, its amount and options, and the meal's goals) and suggests new amounts that reach the target ratio, fat : (protein + carbs) by weight, while changing the meal as little as possible. "As little as possible" is the smallest sum of squared changes in grams. That spreads the change over the ingredients according to how much each one moves the ratio; a plain sum of changes would move only the single most effective ingredient, often taking out all of the meal's protein. The problems are solved with [HiGHS](https://highs.dev/), compiled to WebAssembly (the `highs` npm package).
 
-It offers up to three suggestions:
+It works out two suggestions, and the app shows the one chosen in Balance's options (or the other, when it's the only one):
 
-- **Fewest changes:** as few ingredients as possible change (up to three).
-- **Spread it out:** every unlocked ingredient may change.
-- **Favor what I like:** liked ingredients are 4 times cheaper to add and 4 times dearer to cut, and disliked ones the opposite. Offered only when something is liked or disliked.
+- **Fewest changes** (`fewest`): as few ingredients as possible change (up to three).
+- **Spread it out** (`spread`): every ingredient that isn't fixed may change.
 
-Every suggestion keeps the meal's calories within 50% of what they were (unless the meal has calorie limits of its own, which replace that range), so that no suggestion turns a small dinner into a plate of butter. It also keeps each amount between half and double what it was, when the goal can be reached that way; an ingredient at 0 isn't held to that. When the calories can't be kept within the range, there's no suggestion, and the explanation says how many calories the goal needs.
+What the user chooses for an ingredient becomes part of the input: "Fix" locks it, "Only increase" and "Only decrease" make its amount a limit, and "Maximize" or "Minimize" give it an **aim** (`most` or `least`). Only one ingredient can have an aim, and it's then the only suggestion. The most (or least) of that ingredient the goals allow is found first, as a linear program; then the other amounts are changed as little as possible, as above. None of the others goes below half its amount, so that the rest of the meal isn't traded away for the aim, unless the goals can't be reached that way. When nothing limits the most of an ingredient (water, say, has no calories), Balance asks for a limit.
+
+Every suggestion keeps the meal's calories within 50% of what they were (unless the meal has calorie limits of its own, which replace that range), so that no suggestion turns a small dinner into a plate of butter. The two suggestions also keep each amount between half and double what it was, when the goal can be reached that way; an ingredient at 0 isn't held to that. When the calories can't be kept within the range, there's no suggestion, and the explanation says how many calories the goal needs.
 
 The exact amounts are then rounded to the kitchen scale's step (1 g) by a small integer program that keeps the ratio within ±0.05 of the goal (or ±0.1, then ±0.2, when that can't be done). With kitchen measures, each ingredient has its own step instead, such as half a tablespoon or one egg. Rounding never takes an ingredient to 0 when the exact amounts keep some of it.
 
@@ -189,7 +207,7 @@ Balance was first written in Python, and ported to TypeScript function by functi
 
 ### Offline use and new versions
 
-The build fills the service worker (`app/sw/sw.js`) in with the app's files and a version named after their contents (`scripts/serviceWorkerPlugin.ts`). The app's files are kept for each version and served from the device, so the app opens without a connection; the page itself (like the licenses page) is fetched from the network first, with the kept copy as a fallback. The food data is also fetched from the network first and then kept: the foods without barcodes on the first visit, and each barcode file once a barcode in it has been looked up, so that products looked up before are found offline. "Download all products" (Goals, "Offline use") fetches all 1,000 barcode files, about 55 MB, and can be stopped, updated to newer data, or removed. Requests to Open Food Facts aren't touched.
+The build fills the service worker (`app/sw/sw.js`) in with the app's files and a version named after their contents (`scripts/serviceWorkerPlugin.ts`). The app's files are kept for each version and served from the device, so the app opens without a connection; the page itself (like the licenses page) is fetched from the network first, with the kept copy as a fallback. The food data is also fetched from the network first and then kept: the foods without barcodes on the first visit, and each barcode file once a barcode in it has been looked up, so that products looked up before are found offline. "Download all products" (Settings, "Offline use") fetches all 1,000 barcode files, about 55 MB, and can be stopped, updated to newer data, or removed. Requests to Open Food Facts aren't touched.
 
 The app looks for a new version when it opens and whenever it's shown again. A new version's service worker waits until no page of the old version is open, which for an installed app can be days. So once it's installed, the page asks it whether the page already is that version (when it was loaded from the network after the update): if so, the new worker takes over without asking. If not, the page says "A new version of Keto Balance is ready", with a Reload button; the meal is kept.
 

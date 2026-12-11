@@ -6,7 +6,7 @@
 
 That link is all you need. Keto Balance works in the web browser of any phone, tablet or computer. It's free, there's no account to make, and your meals stay on your own device.
 
-<img src="docs/images/main.png" width="300" alt="Keto Balance on a phone: a meal of eggs, butter and spinach whose ratio, 1.15:1, is below the goal of 2:1, with the Balance button under it">
+<img src="docs/images/main.png" width="800" alt="Keto Balance on a computer. On the left, your meal: eggs, cheddar, spinach and butter, at 1.21:1. In the middle, the goal of 2:1 and a green Balance button. On the right, the balanced meal, on target: the butter goes from 10 g to 33 g, and the rest stays the same">
 
 > **Not medical advice.** Keto Balance helps plan meals for a general keto diet. If you follow a ketogenic diet for a medical condition, follow your care team's plan.
 
@@ -47,10 +47,12 @@ Keto Balance can be installed like any other app: it gets its own icon, opens in
 
 1. Tap **Add an ingredient**. Scan the barcode on a package with your phone's camera, type the barcode's numbers, search for a food (such as "egg"), or type in the numbers from a nutrition label.
 2. Type how much of each food you have in mind.
-3. Check your goal at the top. It starts at **2:1**: 2 grams of fat for every gram of protein and carbs together. Tap **Goal** to change it.
-4. Tap **Balance**. Keto Balance suggests amounts that reach your goal while changing the meal as little as it can. Tap **Use these amounts** on the suggestion you like.
+3. Check your goal, beside the green **Balance** button. It starts at **2:1**: 2 grams of fat for every gram of protein and carbs together. To change it, tap the three dots (**⋯**) on the button.
+4. Tap **Balance**. The amounts that reach your goal appear on the right, changed as little as possible. Your own amounts stay on the left, so you can change something and balance again.
 
-<img src="docs/images/suggestions.png" width="300" alt="Two suggestions for the meal, both at 2:1. Fewest changes: eggs from 100 g to 69 g and butter from 10 g to 20 g. Spread it out: eggs to 73 g, butter to 20 g and spinach to 50 g. Each has a Use these amounts button">
+On a phone, the two sides take turns on the screen: tap **Your meal** or **Balanced** at the top to switch.
+
+<img src="docs/images/phone-meal.png" width="300" alt="Keto Balance on a phone, showing Your meal: eggs, cheddar, spinach and butter, each with a box for its amount, three dots and a trash can"> <img src="docs/images/phone-balanced.png" width="300" alt="The same meal's Balanced side: 33 g of butter, 23 g more than before, and the rest unchanged, at 1.99:1, on target">
 
 The **[user guide](USER_GUIDE.md)** explains everything step by step, including saving meals, planning a day, cooking without a kitchen scale, and using it without internet.
 
@@ -63,7 +65,7 @@ No. It's free, with no ads and no account.
 Your meals, saved products and settings stay in the browser on your own device: Keto Balance has no server of its own that could collect them. When you look up a barcode that isn't in Keto Balance's own list of products, the barcode number is sent to Open Food Facts, a free food database, to look it up.
 
 **Does it need the internet?**
-Only to open it the first time and to look up new barcodes. After that, it opens and works without a connection, and finds the products you've looked up before. To look up any barcode without a connection, such as in a store with no signal, open **Goals**, then tap **Download all products** under "Offline use" while you're online (about 55 MB).
+Only to open it the first time and to look up new barcodes. After that, it opens and works without a connection, and finds the products you've looked up before. To look up any barcode without a connection, such as in a store with no signal, open **Settings**, then tap **Download all products** under "Offline use" while you're online (about 55 MB).
 
 **Where do the food values come from?**
 From the U.S. Department of Agriculture's FoodData Central: about 415,000 products with barcodes and 13,600 everyday foods. For products the USDA doesn't have, they come from Open Food Facts. Labels change, so if a product's numbers don't match your package, tap **Edit to match my package** and type in your package's numbers.
