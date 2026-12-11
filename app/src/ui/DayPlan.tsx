@@ -1,5 +1,5 @@
 /**
- * The day plan's part of the Meals panel: saved meals for one day, each with its ratio and
+ * The day plan's part of the Meals sheet: saved meals for one day, each with its ratio and
  * status, and the day's totals. The plan itself is in dayPlan.ts.
  */
 
@@ -10,11 +10,12 @@ import { formatGrams, formatKcal, formatRatio } from "../format";
 import type { MealStatus } from "../meal";
 import type { SavedMeal } from "../savedMeals";
 
-/** Each meal's status in a few words (what the gauge says when the meal is open), given its goal. */
+/** Each meal's status in a few words (what's under the meal when it's open), given its goal. */
 const STATUS: Record<MealStatus, (goal: string) => string> = {
   "on-target": () => "on target",
   below: (goal) => `below its goal of ${goal}`,
   above: (goal) => `above its goal of ${goal}`,
+  close: (goal) => `close to its goal of ${goal}`,
   "outside-limits": () => "on its goal, but outside a limit",
   "no-ratio": () => "no protein or carbs yet",
   "check-limits": () => "check its limits",
@@ -27,7 +28,7 @@ function onTargetText(meals: number, onTarget: number): string | null {
 }
 
 /**
- * The day plan, in the Meals panel once a meal is saved: saved meals for a day, with the day's
+ * The day plan, in the Meals sheet once a meal is saved: saved meals for a day, with the day's
  * totals. Balance works on each meal on its own (see dayPlan.ts).
  */
 export function DayPlanSection({ meals }: { meals: readonly SavedMeal[] }) {
@@ -63,7 +64,8 @@ export function DayPlanSection({ meals }: { meals: readonly SavedMeal[] }) {
     <section className="day-plan" aria-labelledby="day-title">
       <h3 id="day-title">Day plan</h3>
       <p className="muted">
-        Balance works on each meal on its own. To change one, open it above, balance it, and save it again.
+        Balance works on each meal on its own. A meal counts with its balanced amounts, or as you typed it if it isn't
+        balanced. To change one, open it above, balance it, and save it again.
       </p>
       {summary.meals.length > 0 && (
         <>

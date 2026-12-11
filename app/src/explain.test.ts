@@ -1,9 +1,11 @@
-/** Tests for explain.ts: every problem in the test meals (test_vectors/meals.json) in plain words. */
+/** Tests for explain.ts: every problem in the test meals (test_vectors/meals.json) in plain words, and notes about the answer. */
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { explainProblem, roundingNote } from "./explain";
-import type { Problem, Suggestion } from "./ketoBalance";
+import { balancedNotes, balanceSummary, explainProblem } from "./explain";
+import type { Problem } from "./ketoBalance";
+import { createIngredient, type BalancedMeal, type Option } from "./meal";
+import { DEFAULT_SETTINGS } from "./settings";
 
 const cases: { name: string; meal: { goals: { ratio: number } }; expected: { problem: Problem | null } }[] = JSON.parse(
   readFileSync(new URL("../../test_vectors/meals.json", import.meta.url), "utf8"),
@@ -35,7 +37,7 @@ test("the wording names the foods and numbers", () => {
   expect(byName("dinner to 3:1, chicken locked")).toEqual({
     headline: "Reaching 3:1 would take this meal to at least 983 kcal.",
     advice: "Balance keeps calories within 50% of what the meal has now, so at most 406 kcal here. Let more amounts "
-      + "change or loosen their limits, choose a goal closer to the meal's ratio, or set your own calorie limits in Goals.",
+      + "change or loosen their limits, choose a goal closer to the meal's ratio, or set your own calorie limits in Balance's options.",
     details: [],
   });
   expect(explainProblem({ code: "limits-conflict", conflicts: [
@@ -43,7 +45,7 @@ test("the wording names the foods and numbers", () => {
     { limit: "kcal", side: "min", value: 230, closest: 120, default: true },
   ] }, 1.5).details).toEqual([
     "Protein of at least 30 g: the closest this meal can come at 1.5:1 is 12 g.",
-    "Calories within 50% of what the meal has now, so at least 230 kcal (or set your own limits in Goals): the "
+    "Calories within 50% of what the meal has now, so at least 230 kcal (or set your own limits in Balance's options): the "
       + "closest this meal can come at 1.5:1 is 120 kcal.",
   ]);
   expect(explainProblem({ code: "ratio-too-high", target: 3, highest: 2.4, fattiest: "Butter", fattiestRatio: 80,
@@ -52,18 +54,43 @@ test("the wording names the foods and numbers", () => {
   expect(explainProblem({ code: "something-new" }).headline).toBe("This meal can't be balanced.");
 });
 
-test("a carbs limit is called as Goals counts carbs", () => {
+test("a carbs limit is called as the goals count carbs", () => {
   const problem: Problem = { code: "limits-conflict", conflicts: [{ limit: "carbs", side: "max", value: 20, closest: 26 }] };
   expect(explainProblem(problem, 2, true).details).toEqual(["Net carbs of at most 20 g: the closest this meal can come at 2:1 is 26 g."]);
   expect(explainProblem(problem, 2).details).toEqual(["Carbs of at most 20 g: the closest this meal can come at 2:1 is 26 g."]);
 });
 
-test("rounding notes", () => {
-  const base: Suggestion = { strategy: "fewest", amounts: [1], exact: [1], changed: [0], rounded: true, tolerance: 0.05,
-                             ratio: 2.01, totals: { kcal: 1, fat: 1, protein: 1, carbs: 1 } };
-  expect(roundingNote(base)).toBeNull();
-  expect(roundingNote({ ...base, tolerance: 0.1, ratio: 2.08 })).toBe("Rounding to whole grams moves the ratio a little, to 2.08:1.");
-  expect(roundingNote({ ...base, rounded: false, tolerance: null })).toContain("keep a decimal");
-  expect(roundingNote({ ...base, tolerance: 0.2, ratio: 1.84 }, true)).toBe("Rounding to kitchen measures moves the ratio a little, to 1.84:1.");
-  expect(roundingNote({ ...base, rounded: false, tolerance: null }, true)).toContain("can't be rounded to kitchen measures");
+const food = (name: string, amount: number, option: Option = "free") => ({
+  ...createIngredient({ name, brand: null, basis: "g", per100: { kcal: 400, fat: 40, protein: 20, carbs: 0, fiber: 0 }, amount, portions: [],
+                        source: { kind: "label", key: null } }),
+  option,
+});
+
+test("what Balance will do, under its button", () => {
+  const goals = { ratio: 2, netCarbs: true };
+  expect(balanceSummary({ ingredients: [food("Eggs", 100)], goals }, DEFAULT_SETTINGS)).toBe("Fewest changes, whole grams");
+  expect(balanceSummary({ ingredients: [], goals }, { ...DEFAULT_SETTINGS, method: "spread", kitchenMeasures: true }))
+    .toBe("Spread it out, kitchen measures");
+  expect(balanceSummary({ ingredients: [food("Eggs", 100, "up"), food("Ham", 50, "most")], goals }, DEFAULT_SETTINGS))
+    .toBe("Maximize Ham, whole grams");
+});
+
+test("notes about the balanced amounts", () => {
+  const balanced: BalancedMeal = {
+    ingredients: [food("Eggs", 100), food("Ham", 50), food("Butter", 10), food("Cheese", 30)], goals: { ratio: 2, netCarbs: true },
+    amounts: [100, 60, 12, 30], strategy: "fewest", rounded: true, tolerance: 0.05, method: "fewest", kitchenMeasures: false,
+  };
+  expect(balancedNotes(balanced)).toEqual([]);
+  expect(balancedNotes({ ...balanced, tolerance: 0.1 })).toEqual(["Rounding to whole grams moves the ratio a little, to 2:1."]);
+  expect(balancedNotes({ ...balanced, rounded: false, tolerance: null, kitchenMeasures: true }))
+    .toEqual([expect.stringContaining("can't be rounded to kitchen measures")]);
+  expect(balancedNotes({ ...balanced, strategy: "spread", amounts: [101, 51, 11, 31] }))
+    .toEqual(["Your goal takes changes to more than 3 ingredients, so they're spread out."]);
+  expect(balancedNotes({ ...balanced, strategy: "spread", method: "spread", amounts: [101, 51, 11, 31] })).toEqual([]);
+  expect(balancedNotes({ ...balanced, strategy: null, tolerance: null }))
+    .toEqual(["Already balanced: the ratio is within 0.05 of your goal."]);
+  const most = { ...balanced, ingredients: [food("Eggs", 100, "most"), ...balanced.ingredients.slice(1)] };
+  expect(balancedNotes({ ...most, strategy: "most" })).toEqual(["As much Eggs as your goal allows, keeping the calories within 50% of your meal's."]);
+  const limited = { ...most, goals: { ...most.goals, limits: { kcal: [null, 900] as [null, number] } } };
+  expect(balancedNotes({ ...limited, strategy: null })).toEqual(["Already balanced: this is as much Eggs as your goal and limits allow."]);
 });

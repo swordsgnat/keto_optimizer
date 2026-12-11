@@ -1,5 +1,5 @@
 /**
- * "Offline use", in the Goals panel: whether every product is on the device, and buttons to
+ * "Offline use", in Settings: whether every product is on the device, and buttons to
  * download them all, stop, update them to newer food data, or remove them (offlineProducts.ts
  * does the work).
  */
@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { megabytes, offlineProducts } from "../offlineProducts";
 import type { FoodDataState } from "./hooks";
 
-/** The app's one download, which goes on while the Goals panel is closed. */
+/** The app's one download, which goes on while Settings is closed. */
 const offline = offlineProducts({
   caches: typeof caches === "undefined" || !("serviceWorker" in navigator) ? undefined : caches,
   fetch: (url, init) => fetch(url, init),
@@ -23,7 +23,7 @@ const DATA_URL = new URL(`${import.meta.env.BASE_URL}data/`, location.href).href
 const percent = (done: number, total: number) => `${Math.floor((done / total) * 100)}%`;
 
 /**
- * "Offline use" in the Goals panel: products looked up before work without a connection, and
+ * "Offline use" in Settings: products looked up before work without a connection, and
  * all of them can be downloaded (only when asked: it's tens of MB).
  */
 export function OfflineProducts({ food }: { food: FoodDataState }) {
@@ -109,12 +109,12 @@ export function OfflineProducts({ food }: { food: FoodDataState }) {
       break;
   }
   return (
-    <fieldset className="field offline">
-      <legend>Offline use</legend>
+    <div className="option-group offline" role="group" aria-labelledby="offline-title">
+      <h3 id="offline-title">Offline use</h3>
       {status.kind !== "all" && status.kind !== "unavailable" && (
         <p className="muted">Products you've looked up before work without a connection.</p>
       )}
       {body}
-    </fieldset>
+    </div>
   );
 }

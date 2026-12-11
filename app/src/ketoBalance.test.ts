@@ -149,11 +149,11 @@ describe("balance", () => {
   test("null means the default", () => {
     const food = { fat: 10, protein: 5, carbs: 10, fiber: null, kcal: null };
     const meal = new Meal({
-      ingredients: [{ name: null, per100: food, amount: 1, min: null, max: null, locked: null, like: null }],
+      ingredients: [{ name: null, per100: food, amount: 1, min: null, max: null, locked: null, aim: null }],
       goals: { ratio: 1, netCarbs: null, limits: null }, step: null, tolerance: null,
     });
-    expect([meal.names, meal.lower, meal.upper, meal.locked, meal.like])
-      .toEqual([["ingredient 1"], [0], [Infinity], [false], [0]]);
+    expect([meal.names, meal.lower, meal.upper, meal.locked, meal.aim])
+      .toEqual([["ingredient 1"], [0], [Infinity], [false], null]);
     expect([meal.netCarbs, meal.step, meal.tolerance]).toEqual([true, null, DEFAULT_TOLERANCE]);
   });
 
@@ -174,11 +174,54 @@ describe("balance", () => {
     expect(balance(twoFoods({ protein: 5, fat: 10 })).status).toBe("balanced");
   });
 
-  test("favorites only when something is liked", () => {
-    expect(byStrategy(balance(twoFoods()))).not.toHaveProperty("favorites");
-    const liked = byStrategy(balance(twoFoods({ proteinOptions: { like: 1 } })));
-    // cutting the liked protein now costs 4 times as much, so more of it stays
-    expect(liked.favorites.exact[0]).toBeGreaterThan(liked.spread.exact[0]);
+  test("the most of a food", () => {
+    // (10, 5) is 85 kcal, so 127.5 at most; 2:1 is 4 + 2 * 9 = 22 kcal per gram of protein
+    const result = balance(twoFoods({ proteinOptions: { aim: "most" }, calories: null, amounts: null }));
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["most"]);
+    expectAmounts(result.suggestions[0].exact, [127.5 / 22, 127.5 / 11]);
+    // whole grams: 5 g of protein, and the fat nearest to what it was
+    const rounded = balance(twoFoods({ proteinOptions: { aim: "most" }, calories: null, amounts: null, step: 1 }));
+    expect(rounded.suggestions[0].amounts).toEqual([5, 10]);
+    // its own limits count, and a meal on target still changes
+    const limited = twoFoods({ protein: 5, fat: 10, proteinOptions: { aim: "most", max: 5.5 }, calories: null, amounts: null });
+    expectAmounts(balance(limited).suggestions[0].exact, [5.5, 11]);
+  });
+
+  test("the least of a food keeps half of the rest", () => {
+    // half of the protein (5 g) needs 10 g of fat; without the amount range, only the calorie
+    // range's least (42.5 kcal, at 22 kcal per gram of protein) stops them
+    const half = balance(twoFoods({ fatOptions: { aim: "least" }, calories: null, amounts: null }));
+    expectAmounts(half.suggestions[0].exact, [5, 10]);
+    const free = balance(twoFoods({ fatOptions: { aim: "least" }, calories: null }));
+    expectAmounts(free.suggestions[0].exact, [42.5 / 22, 42.5 / 11]);
+  });
+
+  test("an aim lets the rest go below half when it has to", () => {
+    // the fat can't go above 6 g, so at 2:1 the protein can't stay at 5 g (half) or more
+    const result = balance(twoFoods({ fatOptions: { max: 6, aim: "most" }, calories: null, amounts: null }));
+    expectAmounts(result.suggestions[0].exact, [3, 6]);
+  });
+
+  test("an aim already met is balanced", () => {
+    const meal = twoFoods({ protein: 5, fat: 10, proteinOptions: { aim: "most", max: 5 }, calories: null, amounts: null });
+    expect(balance(meal)).toEqual({ status: "balanced", suggestions: [], problem: null });
+  });
+
+  test("no most", () => {
+    // without any calorie limit, protein and fat could go up together for ever
+    const most = balance(twoFoods({ proteinOptions: { aim: "most" } }));
+    expect([most.status, most.problem]).toEqual(["unreachable", { code: "no-most", name: "P" }]);
+    // there is always a least
+    const least = balance(twoFoods({ proteinOptions: { aim: "least" }, limits: { fat: [3, null] } }));
+    expectAmounts(least.suggestions[0].exact, [1.5, 3]);
+  });
+
+  test("one aim at most, and a locked food has none", () => {
+    const both = balance(twoFoods({ proteinOptions: { aim: "most" }, fatOptions: { aim: "least" } }));
+    expect(both.problem?.detail).toBe("only one ingredient can have an aim");
+    const locked = { proteinOptions: { aim: "most", locked: true } };
+    expect(new Meal(twoFoods({ ...locked, fatOptions: { aim: "least" } })).aim).toEqual([1, "least"]);
+    expect(new Meal(twoFoods(locked)).aim).toBeNull();
   });
 
   test("ratio out of reach", () => {
@@ -319,7 +362,7 @@ describe("balance", () => {
       expect([result.status, result.problem?.code]).toEqual(["invalid", code]);
     }
     for (const meal of [twoFoods({ ratio: 0 }), twoFoods({ proteinOptions: { max: 5, min: 6 } }),
-                        twoFoods({ proteinOptions: { like: 2 } }), twoFoods({ proteinOptions: { like: true } }),
+                        twoFoods({ proteinOptions: { aim: "more" } }), twoFoods({ proteinOptions: { aim: true } }),
                         twoFoods({ limits: { kcal: [300, 200] } }), twoFoods({ limits: { sugar: [0, 5] } as object }),
                         twoFoods({ step: 0 })]) {
       expect(balance(meal).status, JSON.stringify(meal)).toBe("invalid");

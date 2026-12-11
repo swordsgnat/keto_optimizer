@@ -703,32 +703,43 @@
    }
   },
   {
-   "name": "dinner to 3:1, chicken liked",
-   "about": "A liked food is cheaper to add and dearer to cut, so more chicken stays.",
+   "name": "breakfast with the most eggs",
+   "about": "As many eggs as 2:1 and the calorie range allow, with at least half of everything else.",
    "meal": {
     "ingredients": [
      {
-      "name": "Chicken",
+      "name": "Eggs",
       "per100": {
-       "fat": 3.57,
-       "protein": 31,
-       "carbs": 0,
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
        "fiber": 0,
-       "kcal": 165
+       "kcal": 143
       },
       "amount": 100,
-      "like": 1
+      "aim": "most"
      },
      {
-      "name": "Broccoli",
+      "name": "Cheddar",
       "per100": {
-       "fat": 0.37,
-       "protein": 2.82,
-       "carbs": 6.64,
-       "fiber": 2.6,
-       "kcal": 34
+       "fat": 33.3,
+       "protein": 22.9,
+       "carbs": 3.37,
+       "fiber": 0,
+       "kcal": 403
       },
-      "amount": 100
+      "amount": 30
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 60
      },
      {
       "name": "Butter",
@@ -743,6 +754,328 @@
      }
     ],
     "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "most",
+      "amounts": [
+       137.0,
+       15.0,
+       30.0,
+       36.0
+      ],
+      "exact": [
+       137.0,
+       15.0,
+       30.28375,
+       36.370256
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.988645,
+      "totals": {
+       "kcal": 521.38,
+       "fat": 47.3367,
+       "protein": 21.861,
+       "carbs": 1.9425
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "breakfast with the most eggs, in kitchen measures",
+   "about": "Whole eggs: the most is rounded down to a whole egg first, and the rest changes as little as it can around it.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "aim": "most",
+      "step": 50
+     },
+     {
+      "name": "Cheddar",
+      "per100": {
+       "fat": 33.3,
+       "protein": 22.9,
+       "carbs": 3.37,
+       "fiber": 0,
+       "kcal": 403
+      },
+      "amount": 30
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 14.2,
+      "step": 7.1
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "most",
+      "amounts": [
+       150.0,
+       18.0,
+       35.5
+      ],
+      "exact": [
+       150.0,
+       17.623452,
+       36.687377
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.959499,
+      "totals": {
+       "kcal": 541.575,
+       "fat": 49.0495,
+       "protein": 23.3237,
+       "carbs": 1.7079
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "breakfast with the least butter",
+   "about": "As little butter as 2:1 allows, with at least half of everything else.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100
+     },
+     {
+      "name": "Cheddar",
+      "per100": {
+       "fat": 33.3,
+       "protein": 22.9,
+       "carbs": 3.37,
+       "fiber": 0,
+       "kcal": 403
+      },
+      "amount": 30
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 60
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10,
+      "aim": "least"
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "least",
+      "amounts": [
+       50.0,
+       15.0,
+       34.0,
+       18.0
+      ],
+      "exact": [
+       50.0,
+       15.0,
+       34.424908,
+       18.0
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.002847,
+      "totals": {
+       "kcal": 268.83,
+       "fat": 24.4806,
+       "protein": 10.8604,
+       "carbs": 1.3625
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "the most of a food in a balanced meal",
+   "about": "Already at 1.5:1, but an aim still changes the amounts.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "aim": "most"
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 13.1
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "most",
+      "amounts": [
+       149.0,
+       19.0
+      ],
+      "exact": [
+       149.0,
+       19.565185
+      ],
+      "changed": [
+       0,
+       1
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.47749,
+      "totals": {
+       "kcal": 349.3,
+       "fat": 29.5789,
+       "protein": 18.9355,
+       "carbs": 1.0842
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "the most chicken, with too much broccoli",
+   "about": "Half of the broccoli already needs more butter than its limit allows, so the broccoli may go lower.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100,
+      "aim": "most"
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 300
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10,
+      "max": 25
+     }
+    ],
+    "goals": {
      "ratio": 3
     },
     "step": 1
@@ -751,42 +1084,16 @@
     "status": "ok",
     "suggestions": [
      {
-      "strategy": "fewest",
+      "strategy": "most",
       "amounts": [
-       19.0,
-       100.0,
-       47.0
+       21.0,
+       4.0,
+       25.0
       ],
       "exact": [
-       19.035093,
-       100.0,
-       47.509358
-      ],
-      "changed": [
-       0,
-       2
-      ],
-      "rounded": true,
-      "tolerance": 0.05,
-      "ratio": 2.972089,
-      "totals": {
-       "kcal": 402.34,
-       "fat": 39.1653,
-       "protein": 9.1095,
-       "carbs": 4.0682
-      }
-     },
-     {
-      "strategy": "spread",
-      "amounts": [
-       23.0,
-       83.0,
-       47.0
-      ],
-      "exact": [
-       22.889269,
-       82.688968,
-       47.443299
+       21.0,
+       4.018803,
+       25.0
       ],
       "changed": [
        0,
@@ -795,43 +1102,109 @@
       ],
       "rounded": true,
       "tolerance": 0.05,
-      "ratio": 2.961567,
+      "ratio": 3.000542,
       "totals": {
-       "kcal": 403.16,
-       "fat": 39.2452,
-       "protein": 9.8701,
-       "carbs": 3.3814
-      }
-     },
-     {
-      "strategy": "favorites",
-      "amounts": [
-       32.0,
-       40.0,
-       47.0
-      ],
-      "exact": [
-       32.458783,
-       39.707493,
-       47.279283
-      ],
-      "changed": [
-       0,
-       1,
-       2
-      ],
-      "rounded": true,
-      "tolerance": 0.05,
-      "ratio": 3.010106,
-      "totals": {
-       "kcal": 403.39,
-       "fat": 39.4074,
-       "protein": 11.4475,
-       "carbs": 1.6442
+       "kcal": 215.26,
+       "fat": 21.0395,
+       "protein": 6.8353,
+       "carbs": 0.1766
       }
      }
     ],
     "problem": null
+   }
+  },
+  {
+   "name": "no most",
+   "about": "With only an \"at least\" for calories, nothing limits how many eggs the meal can have.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "aim": "most"
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     }
+    ],
+    "goals": {
+     "ratio": 2,
+     "limits": {
+      "kcal": [
+       300,
+       null
+      ]
+     }
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "unreachable",
+    "suggestions": [],
+    "problem": {
+     "code": "no-most",
+     "name": "Eggs"
+    }
+   }
+  },
+  {
+   "name": "two aims",
+   "about": "Only one ingredient can have an aim.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100,
+      "aim": "most"
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10,
+      "aim": "least"
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1
+   },
+   "expected": {
+    "status": "invalid",
+    "suggestions": [],
+    "problem": {
+     "code": "bad-value",
+     "detail": "only one ingredient can have an aim"
+    }
    }
   },
   {

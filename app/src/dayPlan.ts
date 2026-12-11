@@ -1,12 +1,14 @@
 /**
  * A day plan: saved meals for one day, and the day's totals. Balance works on each meal on its
  * own, not on the day: the day's fat, protein and carbs are the meals' added up, so a day of
- * meals at 2:1 is at 2:1 too. The plan refers to saved meals by id, which saving under the same
+ * meals at 2:1 is at 2:1 too. A meal counts with its balanced amounts if they're up to date, else
+ * as it was typed. The plan refers to saved meals by id, which saving under the same
  * name keeps, so it always shows their latest version. A meal deleted from the saved meals is
  * left out, and is back if the delete is undone; the next change to the plan drops it for good.
  */
 
-import { contribution, newId, summarize, type MealState, type MealStatus } from "./meal";
+import { mealToCook } from "./balanced";
+import { contribution, newId, type MealState, type MealStatus } from "./meal";
 import type { SavedMeal } from "./savedMeals";
 
 /** One meal of the day: a saved meal, by its id (the same meal can be in a day twice, as two snacks). */
@@ -26,14 +28,14 @@ export interface Totals {
   fat: number;
   protein: number;
   carbs: number;          // net or total, as each meal's goals count them
-  ratio: number | null;   // null without protein or carbs, as on the gauge
+  ratio: number | null;   // null without protein or carbs, as under the meal
 }
 
 export interface DayMeal {
   entry: DayEntry;
   saved: SavedMeal;
   totals: Totals;
-  /** How the meal compares with its own goals, as the gauge shows it when the meal is open. */
+  /** How the meal compares with its own goals, as shown under it when it's open. */
   status: MealStatus;
 }
 
@@ -55,7 +57,7 @@ function ratioOf(fat: number, rest: number): number | null {
  * A meal's totals, added up from its ingredients with carbs counted as its goals say. (Unlike
  * summarize's, they're there even when the meal's limits are the wrong way round.)
  */
-export function mealTotals(meal: MealState): Totals {
+export function mealTotals(meal: Pick<MealState, "ingredients" | "goals">): Totals {
   const totals = { kcal: 0, fat: 0, protein: 0, carbs: 0 };
   for (const item of meal.ingredients) {
     const share = contribution(item, meal.goals.netCarbs);
@@ -72,7 +74,9 @@ export function summarizeDay(day: DayPlan, savedMeals: readonly SavedMeal[]): Da
   const byId = new Map(savedMeals.map((saved) => [saved.id, saved]));
   const meals = day.entries.flatMap((entry): DayMeal[] => {
     const saved = byId.get(entry.meal);
-    return saved === undefined ? [] : [{ entry, saved, totals: mealTotals(saved.meal), status: summarize(saved.meal).status }];
+    if (saved === undefined) return [];
+    const { meal, summary } = mealToCook(saved.meal);
+    return [{ entry, saved, totals: mealTotals(meal), status: summary.status }];
   });
   const sum = (name: "kcal" | "fat" | "protein" | "carbs") => meals.reduce((total, meal) => total + meal.totals[name], 0);
   const totals = { kcal: sum("kcal"), fat: sum("fat"), protein: sum("protein"), carbs: sum("carbs") };

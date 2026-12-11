@@ -70,6 +70,17 @@ test("meals no longer saved are left out, until the plan is changed", () => {
   expect(removeFromDay(plan, "e0", [BREAKFAST, LUNCH]).entries).toEqual([{ id: "e2", meal: "l" }]);
 });
 
+test("a meal counts with its balanced amounts, until it's changed", () => {
+  const typed = meal([[OIL, 10], [CHICKEN, 100]]);   // 10 g fat : 20 g protein
+  const balanced = { ...typed, amounts: [40, 100], strategy: "fewest" as const, rounded: true, tolerance: 0.05,
+                     method: "fewest" as const, kitchenMeasures: false };
+  const [cooked] = summarizeDay(day("s"), [saved("s", "Supper", { ...typed, balanced })]).meals;
+  expect(cooked).toMatchObject({ status: "on-target", totals: { fat: 40, protein: 20, ratio: 2 } });
+  const changed = { ...typed, goals: { ratio: 3, netCarbs: true }, balanced };
+  const [uncooked] = summarizeDay(day("s"), [saved("s", "Supper", changed)]).meals;
+  expect(uncooked).toMatchObject({ status: "below", totals: { fat: 10, protein: 20, ratio: 0.5 } });
+});
+
 test("totals are there even when a meal's limits are the wrong way round", () => {
   const reversed = saved("r", "Reversed", { ...BREAKFAST.meal, goals: { ratio: 2, netCarbs: true, limits: { kcal: [900, 100] } } });
   const [only] = summarizeDay(day("r"), [reversed]).meals;

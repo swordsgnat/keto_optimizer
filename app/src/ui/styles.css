@@ -1,49 +1,63 @@
 /*
- * The app's look, for every screen. Colors are variables in :root, with a dark set for devices
- * in dark mode. The layout is for phones first, and widens on bigger screens (min-width: 42rem).
+ * The app's look, for every screen. Colors are variables in :root: dark, with a light set that
+ * the page's data-theme attribute picks (src/theme.ts). On a wide screen the meal, the Balance
+ * button and the balanced amounts are side by side; ui/App.tsx gives a narrow one the class
+ * "narrow", and shows one side at a time.
  */
 
 :root {
-  color-scheme: light dark;
-  --bg: #f5f4ef;
-  --card: #ffffff;
-  --text: #1d2321;
-  --muted: #5b6560;
-  --line: #d9dcd6;
-  --accent: #1d6b57;
-  --accent-text: #ffffff;
-  --accent-soft: #e1efe9;
-  --warn: #8a5a00;
-  --warn-soft: #fdf3dc;
-  --error: #b3261e;
-  --error-soft: #fbe9e7;
-  --ok: #1d6b57;
-  --low: #3b6fb6;
+  color-scheme: dark;
+  --bg: #141816;
+  --card: #1e2421;
+  --faded: #191e1b;
+  --text: #e8ece9;
+  --muted: #a3aea8;
+  --line: #36403b;
+  --field-line: #75827b;
+  --accent: #5cc3a3;
+  --accent-text: #0d1a15;
+  --accent-soft: #1f3a31;
+  --balance: #16803f;
+  --balance-hover: #12703a;
+  --balance-text: #ffffff;
+  --warn: #f0c060;
+  --warn-soft: #3a3020;
+  --error: #ff8a80;
+  --ok: #5cc3a3;
+  --low: #8ab4f8;
+  --shadow: 0 14px 36px rgb(0 0 0 / 55%);
   --radius: 12px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.45;
   background: var(--bg);
   color: var(--text);
+  scrollbar-gutter: stable;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141816;
-    --card: #1e2421;
-    --text: #e8ece9;
-    --muted: #a3aea8;
-    --line: #36403b;
-    --accent: #5cc3a3;
-    --accent-text: #0d1a15;
-    --accent-soft: #1f3a31;
-    --warn: #f0c060;
-    --warn-soft: #3a3020;
-    --error: #ff8a80;
-    --error-soft: #3d2220;
-    --ok: #5cc3a3;
-    --low: #8ab4f8;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f4ef;
+  --card: #ffffff;
+  --faded: #f0f0eb;
+  --text: #1d2321;
+  --muted: #5b6560;
+  --line: #d9dcd6;
+  --field-line: #87918a;
+  --accent: #1d6b57;
+  --accent-text: #ffffff;
+  --accent-soft: #e1efe9;
+  --warn: #7a5000;
+  --warn-soft: #fdf3dc;
+  --error: #b3261e;
+  --ok: #146c36;
+  --low: #3465a8;
+  --shadow: 0 14px 36px rgb(20 30 25 / 22%);
+}
+
+/* The page stays where it is behind a sheet. */
+:root:has(dialog:modal) {
+  overflow: hidden;
 }
 
 * {
@@ -55,9 +69,9 @@ body {
 }
 
 #root {
-  max-width: 40rem;
+  max-width: 74rem;
   margin: 0 auto;
-  padding: 0 0.75rem 2rem;
+  padding: 0 1rem 2rem;
 }
 
 h1,
@@ -103,6 +117,535 @@ a {
   gap: 0.4rem;
 }
 
+/* the two sides, with Balance between them */
+
+.sides {
+  display: grid;
+  /* Both sides share these rows, so that their ingredients line up: the heads, one row for each
+     ingredient, the ends of the lists, and the totals. */
+  grid-template-columns: minmax(0, 1.35fr) 11.75rem minmax(0, 1fr);
+  grid-template-rows: auto repeat(var(--rows), auto) minmax(4rem, 1fr) auto;
+  column-gap: 1.1rem;
+}
+
+.side {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+}
+
+.side[hidden] {
+  display: none;
+}
+
+.card.side-card {
+  grid-row: 1 / -2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  margin: 0;
+  padding: 0;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3.4rem;
+  padding: 0 0.6rem 0 1rem;
+}
+
+.side-head h2 {
+  margin: 0;
+}
+
+.side-head .count {
+  flex: 1;
+}
+
+.side-head .link-button {
+  padding: 0.25rem 0.4rem;
+  min-height: 2.75rem;
+}
+
+.out-of-date {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.1rem 0.65rem;
+}
+
+.rows {
+  grid-row: 2 / span var(--count);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.line {
+  position: relative;   /* for its popup */
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 4.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.6rem 0.4rem 0.6rem 1rem;
+}
+
+.row-name {
+  flex: 1;
+  min-width: 0;
+  padding-right: 0.5rem;
+}
+
+.row-name .name {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin-top: 0.15rem;
+}
+
+.details:empty {
+  display: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.05rem 0.6rem 0.05rem 0.4rem;
+  white-space: nowrap;
+}
+
+.chip .icon {
+  color: var(--accent);
+}
+
+.line .amount {
+  margin-right: 0.2rem;
+}
+
+.line .amount input {
+  width: 4.2rem;
+  font-weight: 600;
+}
+
+.row-result {
+  text-align: right;
+  white-space: nowrap;
+  padding-right: 0.6rem;
+}
+
+.row-result strong {
+  display: block;
+  font-size: 1.2rem;
+  line-height: 1.25;
+}
+
+.change,
+.unchanged {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.88rem;
+}
+
+.change {
+  font-weight: 600;
+}
+
+.unchanged {
+  color: var(--muted);
+}
+
+.side-foot {
+  grid-row: -2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  align-content: center;
+  gap: 0.2rem 0.9rem;
+  border-top: 1px solid var(--line);
+  padding: 0.6rem 1rem;
+}
+
+.side-foot.notes {
+  align-items: flex-start;
+  flex-flow: column nowrap;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.side-foot p {
+  margin: 0;
+}
+
+.side-message {
+  grid-row: 2 / -1;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 1rem;
+}
+
+.side-message.muted {
+  grid-row: 2 / -2;
+  font-size: 1rem;
+}
+
+.waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 11rem;
+}
+
+.waiting p {
+  margin: 0 0 0.25rem;
+}
+
+.problem h3 {
+  color: var(--warn);
+  font-size: 1.05rem;
+}
+
+.outdated .card {
+  background: var(--faded);
+}
+
+.outdated .rows,
+.outdated .ratio,
+.outdated .status,
+.outdated .fill,
+.outdated dl {
+  color: var(--muted);
+}
+
+/* totals under each side */
+
+.card.stats {
+  grid-row: -2 / -1;
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem 0.85rem;
+}
+
+.stats-ratio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.ratio {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status-below {
+  color: var(--low);
+}
+
+.status-above,
+.status-check-limits,
+.status-outside-limits {
+  color: var(--warn);
+}
+
+.status-on-target,
+.status-close {
+  color: var(--ok);
+}
+
+.track {
+  position: relative;
+  height: 0.5rem;
+  background: var(--line);
+  border-radius: 999px;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: currentcolor;
+}
+
+.goal-mark {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  background: var(--text);
+}
+
+.stats dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(auto, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.stats dd {
+  font-weight: 600;
+  margin: 0;
+}
+
+.stats .value {
+  white-space: nowrap;
+}
+
+.stats .limit {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.stats .outside dd,
+.stats .outside .limit {
+  color: var(--warn);
+}
+
+/* the goal, Balance and its options */
+
+.balance-control {
+  grid-row: 1 / -1;
+  /* Beside a long meal, it stays in view (its button near the top) as the page scrolls. */
+  position: sticky;
+  top: -3.8rem;
+  align-self: start;
+  z-index: 5;   /* its popup is over both sides */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 4.6rem;
+  text-align: center;
+}
+
+.balance-control p {
+  margin: 0;
+}
+
+.goal strong {
+  display: block;
+  font-size: 1.65rem;
+  line-height: 1.15;
+}
+
+.balance-group {
+  position: relative;   /* for its popup */
+  display: flex;
+}
+
+.balance,
+.balance-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.75rem;
+  background: var(--balance);
+  border: none;
+  color: var(--balance-text);
+}
+
+.balance {
+  gap: 0.45rem;
+  border-radius: 999px 0 0 999px;
+  font-size: 1.18rem;
+  font-weight: 700;
+  padding: 0 0.5rem 0 1.1rem;
+}
+
+.balance-more {
+  width: 3.1rem;
+  border-left: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 0 999px 999px 0;
+  padding: 0 0.35rem 0 0;
+}
+
+.balance:hover:not(:disabled),
+.balance-more:hover {
+  background: var(--balance-hover);
+}
+
+/* Without ingredients: still green, but faded (with colors, as it's half of the button). */
+button.balance:disabled {
+  background: color-mix(in srgb, var(--balance) 45%, var(--card));
+  color: var(--muted);
+  opacity: 1;
+}
+
+button.balance[aria-disabled="true"] {
+  opacity: 1;
+}
+
+.balance-summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* a narrow screen: a bar with Balance between the sides' names, and one side under it */
+
+.sides.narrow,
+.narrow .side:not([hidden]),
+.narrow .card.side-card,
+.narrow .rows {
+  display: block;
+}
+
+/* The bar names the side that's shown, so its head is only for what else is in it. */
+.narrow .side-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.narrow .side-head {
+  min-height: 0;
+}
+
+.narrow .side-head .out-of-date {
+  margin: 0.7rem 0;
+}
+
+.narrow .side-head:not(:has(> :not(h2))) + * > .line:first-child,
+.narrow .side-head:not(:has(> :not(h2))) + .side-message {
+  border-top: none;
+}
+
+.side-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.35rem;
+  background: var(--bg);
+  padding: 0.35rem 0 0.5rem;
+}
+
+.narrow .balance-control {
+  display: contents;
+}
+
+.narrow .balance-group {
+  grid-area: 1 / 2;
+}
+
+.narrow .balance {
+  min-height: 3.6rem;
+  font-size: 1.08rem;
+  gap: 0.3rem;
+  padding: 0 0.2rem 0 0.75rem;
+}
+
+.narrow .balance-more {
+  width: 2.75rem;
+  min-height: 3.6rem;
+}
+
+.narrow .balance-summary {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+.side-tab {
+  grid-row: 1;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  line-height: 1.3;
+  padding: 0.2rem;
+}
+
+.side-tab[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.side-tab span {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.side-tab .side-tab-name {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.narrow .side-foot {
+  min-height: 4rem;
+}
+
+.narrow .side-foot.notes:empty {
+  display: none;
+}
+
+@media (max-width: 30rem) {
+  #root {
+    padding: 0 0.6rem 2rem;
+  }
+
+  .line,
+  .side-head,
+  .side-foot,
+  .side-message {
+    padding-left: 0.75rem;
+  }
+
+  .tabs [role="tab"] {
+    padding-inline: 0.7rem;
+  }
+
+  .line .amount {
+    margin-right: 0;
+  }
+
+  .line .amount input {
+    width: 3.9rem;
+    padding: 0.5rem;
+  }
+}
+
+/* saved meals */
+
 .saved-meal {
   border-bottom: 1px solid var(--line);
   padding: 0.6rem 0 0.2rem;
@@ -113,10 +656,9 @@ a {
   align-items: center;
 }
 
-/* day plan, in the Meals panel */
+/* day plan, in the Meals sheet */
 
 .day-plan {
-  border-top: 1px solid var(--line);
   margin-top: 1rem;
   padding-top: 0.75rem;
 }
@@ -154,13 +696,6 @@ a {
   border-radius: var(--radius);
   padding: 1rem;
   margin: 0 0 0.9rem;
-}
-
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
 }
 
 .muted {
@@ -222,18 +757,9 @@ button.secondary {
   color: var(--accent);
 }
 
-button.danger {
-  border-color: var(--error);
-  color: var(--error);
-}
-
-button.wide {
-  width: 100%;
-}
-
-button.balance {
-  font-size: 1.1rem;
-  margin-bottom: 0.9rem;
+button.secondary .icon {
+  margin: -0.2rem 0.35rem -0.2rem -0.3rem;
+  vertical-align: middle;
 }
 
 .link-button {
@@ -243,6 +769,117 @@ button.balance {
   padding: 0.25rem 0;
   min-height: 2.25rem;
   text-decoration: underline;
+}
+
+.icon-button {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  padding: 0;
+}
+
+.icon-button:hover,
+.icon-button[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+.icon-button.remove,
+.icon-button.close {
+  color: var(--muted);
+}
+
+/* A dot on the options of an ingredient with a note about its label. */
+.has-note::after {
+  content: "";
+  position: absolute;
+  top: 0.45rem;
+  right: 0.4rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--warn);
+}
+
+.icon {
+  display: inline-block;
+  flex: none;
+}
+
+/* choices as tiles, one of which is pressed */
+
+.tiles {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.tiles.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tiles.three,
+.tiles.options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tiles.ratios {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.tile {
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 0.4rem 0.5rem;
+}
+
+.tile[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.tile span {
+  display: block;
+}
+
+.tiles.one .tile {
+  text-align: left;
+  padding: 0.5rem 0.8rem;
+}
+
+.tile .tile-text {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.tile[aria-pressed="true"] .tile-text {
+  color: var(--text);
+}
+
+.options .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 4.25rem;
+  font-size: 0.86rem;
+  padding: 0.4rem 0.2rem;
+}
+
+.option-group {
+  margin: 0.9rem 0 0.5rem;
+}
+
+.option-group h3 {
+  margin: 0 0 0.4rem;
 }
 
 :focus-visible {
@@ -271,8 +908,8 @@ input,
 select {
   font: inherit;
   color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   padding: 0.5rem 0.6rem;
   min-height: 2.75rem;
@@ -369,247 +1006,69 @@ legend {
   margin-bottom: 0.25rem;
 }
 
-/* ratio gauge */
-
-.gauge-numbers {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.gauge-label {
-  display: block;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.gauge-ratio {
-  font-size: 2.4rem;
-  font-weight: 700;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.gauge-goal {
-  border-radius: 8px;
-}
-
-.gauge-track {
-  position: relative;
-  height: 0.7rem;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  margin: 0.8rem 0 0.6rem;
-}
-
-.gauge-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--low);
-}
-
-.gauge-fill.status-on-target,
-.gauge-fill.status-outside-limits {
-  background: var(--ok);
-}
-
-.gauge-fill.status-above {
-  background: var(--warn);
-}
-
-.gauge-target {
-  position: absolute;
-  top: -0.35rem;
-  bottom: -0.35rem;
-  width: 3px;
-  margin-left: -1.5px;
-  background: var(--text);
-  border-radius: 2px;
-}
-
-.gauge-status {
-  font-weight: 600;
-}
-
-.gauge-status.status-on-target {
-  color: var(--ok);
-}
-
-.gauge-totals {
-  color: var(--muted);
-  font-size: 0.9rem;
-  margin: 0;
-}
-
-/* goals */
+/* in the popups: the goal, limits, portions and facts */
 
 .ratio-input {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  margin-bottom: 0.35rem;
 }
 
 .ratio-input input {
-  width: 5rem;
+  width: 4.5rem;
   text-align: right;
 }
 
-.presets,
+.popup .option-text {
+  margin: 0.5rem 0 0.6rem;
+}
+
+.amount-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  border-top: 1px solid var(--line);
+  padding: 0.7rem 0 0.6rem;
+}
+
+.amount-limits label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.amount-limits input {
+  width: 4.2rem;
+  text-align: right;
+}
+
 .portions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin: 0.5rem 0;
+  margin: 0.25rem 0 0.75rem;
 }
 
-.presets button,
 .portions button {
-  min-height: 2.4rem;
-  padding: 0.35rem 0.8rem;
-}
-
-.presets button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-/* ingredients */
-
-.ingredients {
-  list-style: none;
-  margin: 0 0 0.75rem;
-  padding: 0;
-}
-
-.ingredient {
-  border-bottom: 1px solid var(--line);
-  padding: 0.7rem 0 0.4rem;
-}
-
-.ingredient-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.ingredient-name {
-  min-width: 0;
-}
-
-.ingredient-name .name {
-  display: block;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.brand {
-  display: block;
-  color: var(--muted);
   font-size: 0.9rem;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.8rem;
 }
 
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.2rem;
-}
-
-.badge {
-  font-size: 0.75rem;
-  background: var(--accent-soft);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 0.1rem 0.55rem;
-}
-
-.ingredient-facts {
-  color: var(--muted);
-  font-size: 0.85rem;
-  margin: 0.2rem 0 0;
-}
-
-.ingredient-options {
-  padding: 0.5rem 0 0.5rem;
-}
-
-.limits label {
+.undo {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.4rem;
-}
-
-.limits input {
-  width: 5.5rem;
-  text-align: right;
-}
-
-/* suggestions */
-
-.suggestions ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.suggestion-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
-.suggestion-ratio {
-  font-weight: 700;
-  font-size: 1.2rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.changes {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 0.4rem 0 0.6rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.changes th,
-.changes td {
-  text-align: left;
-  padding: 0.35rem 0.4rem 0.35rem 0;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-}
-
-.changes thead th {
+  gap: 0.6rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.92rem;
+}
+
+.undo .link-button {
   font-weight: 600;
+  min-height: 2.75rem;
 }
 
-.changes tbody th {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.change {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.problem {
-  border-color: var(--warn);
-  background: var(--warn-soft);
-}
-
-.done {
-  border-color: var(--ok);
-}
-
-.undo,
 .update-notice {
   display: flex;
   align-items: center;
@@ -621,7 +1080,7 @@ legend {
   margin-bottom: 0.9rem;
 }
 
-/* add-ingredient sheet */
+/* sheets: Add an ingredient, Meals and Settings */
 
 .sheet {
   width: min(40rem, 100vw);
@@ -643,22 +1102,84 @@ legend {
   }
 }
 
-.sheet::backdrop {
-  background: rgb(0 0 0 / 45%);
+.sheet::backdrop,
+.popup::backdrop {
+  background: rgb(0 0 0 / 55%);
 }
 
 .sheet-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
+.sheet-head h2 {
+  margin: 0;
+}
+
+.sheet-head .close {
+  margin-right: -0.6rem;
+}
+
+/* popups of the "⋯" buttons: under their button, or at the bottom of a narrow screen */
+
+.popup {
+  border: 1px solid var(--field-line);
+  border-radius: 14px;
   padding: 0;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.popup-content {
+  padding: 0.4rem 1rem 0.8rem;
+}
+
+.popup p {
+  margin: 0 0 0.5rem;
+}
+
+.popup:not(:modal) {
+  position: absolute;
+  inset: calc(100% - 0.4rem) 0.4rem auto auto;
+  z-index: 20;
+  width: min(25rem, calc(100% - 0.8rem));
+  max-width: none;
+  margin: 0;
+  scroll-margin: 0.75rem;
+}
+
+.balance-popup:not(:modal) {
+  /* It stays in view with the button, so it has to fit under it. */
+  max-height: calc(100vh - 9.5rem);
+  overflow-y: auto;
+  inset: calc(100% + 0.6rem) auto auto 50%;
+  translate: -50%;
+  width: 23.5rem;
+}
+
+.popup:modal {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 36rem;
+  max-height: 88dvh;
+  margin: 0 auto;
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.popup:modal .sheet-head,
+.balance-popup .sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
 }
 
 .tabs {
@@ -844,7 +1365,18 @@ ul.plain {
   width: 100%;
 }
 
-/* limits for the whole meal */
+/* limits for the whole meal, in Balance's options */
+
+.meal-limits {
+  border-top: 1px solid var(--line);
+  margin-top: 0.75rem;
+}
+
+.meal-limits summary {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 0.7rem 0;
+}
 
 .meal-limits table {
   border-collapse: collapse;
@@ -868,30 +1400,10 @@ ul.plain {
 }
 
 .meal-limits input {
-  width: 5.5rem;
+  width: 5rem;
   text-align: right;
 }
 
-.gauge-totals .outside {
-  color: var(--warn);
-  font-weight: 600;
-}
-
-/* household measures beside amounts */
-
-.amount-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.15rem;
-}
-
 .household {
-  color: var(--muted);
-  font-size: 0.85rem;
   white-space: nowrap;
-}
-
-.changes .household {
-  display: block;
 }

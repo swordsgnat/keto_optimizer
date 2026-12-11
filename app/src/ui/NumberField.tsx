@@ -12,7 +12,7 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "o
 
 /**
  * A number typed as text, so that "12." or "0,5" can be typed on the way to a number. The
- * text follows `value` when it changes elsewhere (such as a suggestion being used).
+ * text follows `value` when it changes elsewhere (such as a portion being picked).
  */
 export function NumberField({ value, onValue, allowBlank = false, onBlur, ...props }: Props) {
   const [text, setText] = useState(value === null ? "" : formatAmount(value));

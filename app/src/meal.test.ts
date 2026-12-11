@@ -2,8 +2,8 @@
 
 import { describe, expect, test } from "vitest";
 import {
-  contribution, createIngredient, EMPTY_MEAL, foodRatio, loadMeal, mealReducer, saveMeal, suggestionAmounts, summarize,
-  toMealInput, type Ingredient, type MealState,
+  contribution, createIngredient, EMPTY_MEAL, foodRatio, loadMeal, mealReducer, saveMeal, summarize, toMealInput,
+  type BalancedMeal, type Ingredient, type MealState,
 } from "./meal";
 
 function food(name: string, per100: Ingredient["per100"], amount: number): Ingredient {
@@ -18,14 +18,13 @@ const OIL = food("Oil", { kcal: 884, fat: 100, protein: 0, carbs: 0, fiber: null
 const meal = (...ingredients: Ingredient[]): MealState => ({ ingredients, goals: { ratio: 2, netCarbs: true } });
 
 describe("mealReducer", () => {
-  test("add, update, apply, remove, goals and load", () => {
+  test("add, update, remove, goals and load", () => {
     let state = mealReducer(EMPTY_MEAL, { type: "add", ingredient: BUTTER });
     state = mealReducer(state, { type: "add", ingredient: CHICKEN });
     expect(state.ingredients.map((item) => item.name)).toEqual(["Butter", "Chicken"]);
-    state = mealReducer(state, { type: "update", id: BUTTER.id, changes: { locked: true, like: 1 } });
-    expect(state.ingredients[0]).toMatchObject({ locked: true, like: 1, amount: 10 });
-    state = mealReducer(state, { type: "apply", amounts: [[CHICKEN.id, 80], ["gone", 5]] });
-    expect(state.ingredients.map((item) => item.amount)).toEqual([10, 80]);
+    state = mealReducer(state, { type: "update", id: BUTTER.id, changes: { option: "fixed", amount: 12 } });
+    expect(state.ingredients[0]).toMatchObject({ option: "fixed", amount: 12 });
+    expect(state.ingredients[1]).toBe(CHICKEN);
     state = mealReducer(state, { type: "goals", goals: { netCarbs: false } });
     expect(state.goals).toEqual({ ratio: 2, netCarbs: false });
     state = mealReducer(state, { type: "name", name: "Lunch" });
@@ -34,6 +33,26 @@ describe("mealReducer", () => {
     expect(state.ingredients.map((item) => item.name)).toEqual(["Chicken"]);
     expect(mealReducer(state, { type: "load", meal: EMPTY_MEAL })).toBe(EMPTY_MEAL);
     expect(EMPTY_MEAL.ingredients).toEqual([]);   // never changed in place
+  });
+
+  test("only one ingredient at a time is the most or the least", () => {
+    let state = mealReducer(meal(BUTTER, CHICKEN, SPINACH), { type: "update", id: BUTTER.id, changes: { option: "fixed" } });
+    state = mealReducer(state, { type: "update", id: CHICKEN.id, changes: { option: "most" } });
+    state = mealReducer(state, { type: "update", id: SPINACH.id, changes: { option: "least" } });
+    expect(state.ingredients.map((item) => item.option)).toEqual(["fixed", "free", "least"]);
+    state = mealReducer(state, { type: "update", id: CHICKEN.id, changes: { option: "up" } });   // doesn't take its place
+    state = mealReducer(state, { type: "update", id: CHICKEN.id, changes: { amount: 90 } });
+    expect(state.ingredients.map((item) => item.option)).toEqual(["fixed", "up", "least"]);
+  });
+
+  test("the balanced side is kept, replaced or dropped", () => {
+    const balanced: BalancedMeal = { ...meal(BUTTER), amounts: [12], strategy: "fewest", rounded: true, tolerance: 0.05,
+                                     method: "fewest", kitchenMeasures: false };
+    let state = mealReducer(meal(BUTTER), { type: "balanced", balanced });
+    expect(state.balanced).toBe(balanced);
+    state = mealReducer(state, { type: "remove", id: BUTTER.id });
+    expect(state).toMatchObject({ ingredients: [], balanced });
+    expect(mealReducer(state, { type: "balanced", balanced: null })).not.toHaveProperty("balanced");
   });
 
   test("values: new values and where they came from, the rest kept", () => {
@@ -65,14 +84,14 @@ test("with kitchen measures, each ingredient that has them gets its own step", (
   expect(Object.keys(toMealInput(meal(eggs)).ingredients[0])).not.toContain("step");
 });
 
-test("Balance's input, and a suggestion's amounts by id", () => {
+test("Balance's input", () => {
   const input = toMealInput(meal(BUTTER, SPINACH));
   expect(input).toEqual({
     ingredients: [
       { name: "Butter", per100: { fat: 81.1, protein: 0.85, carbs: 0.06, fiber: 0, kcal: 717 }, amount: 10, min: null, max: null,
-        locked: false, like: 0 },
+        locked: false },
       { name: "Spinach", per100: { fat: 0.39, protein: 2.86, carbs: 3.63, fiber: 2.2, kcal: 23 }, amount: 50, min: null,
-        max: null, locked: false, like: 0 },
+        max: null, locked: false },
     ],
     goals: { ratio: 2, netCarbs: true },
     step: 1,
@@ -82,9 +101,21 @@ test("Balance's input, and a suggestion's amounts by id", () => {
                                                                                    fat: [null, null] } } } as MealState;
   expect(toMealInput(limited).goals).toEqual({ ratio: 2, netCarbs: true, limits: { kcal: [null, 800], protein: [20, null] } });
   expect(toMealInput({ ...limited, goals: { ratio: 2, netCarbs: true, limits: {} } }).goals).toEqual({ ratio: 2, netCarbs: true });
-  const suggestion = { strategy: "fewest" as const, amounts: [12, 40], exact: [12, 40], changed: [0, 1], rounded: true,
-                       tolerance: 0.05, ratio: 2, totals: { kcal: 0, fat: 0, protein: 0, carbs: 0 } };
-  expect(suggestionAmounts([BUTTER.id, SPINACH.id], suggestion)).toEqual([[BUTTER.id, 12], [SPINACH.id, 40]]);
+});
+
+test("each option as Balance takes it", () => {
+  const input = (changes: Partial<Ingredient>) => toMealInput(meal({ ...BUTTER, ...changes })).ingredients[0];
+  expect(input({ option: "fixed" })).toMatchObject({ locked: true, min: null, max: null });
+  expect(input({ option: "up" })).toMatchObject({ locked: false, min: 10, max: null });
+  expect(input({ option: "down" })).toMatchObject({ locked: false, min: null, max: 10 });
+  expect(input({ option: "most", max: 30 })).toMatchObject({ locked: false, aim: "most", min: null, max: 30 });
+  expect(input({ option: "least" })).toMatchObject({ aim: "least" });
+  expect(input({ option: "free" })).not.toHaveProperty("aim");
+  // Its own limits count for more than its amount now, and limits the wrong way round are left for Balance to say so.
+  expect(input({ option: "up", min: 15, max: 40 })).toMatchObject({ min: 15, max: 40 });
+  expect(input({ option: "up", max: 8 })).toMatchObject({ min: 8, max: 8 });
+  expect(input({ option: "down", min: 12 })).toMatchObject({ min: 12, max: 12 });
+  expect(input({ option: "down", min: 20, max: 5 })).toMatchObject({ min: 20, max: 5 });
 });
 
 describe("summarize", () => {
@@ -101,7 +132,7 @@ describe("summarize", () => {
     expect(Math.abs(ratio - 2)).toBeLessThan(0.05);
     expect(summarize(balanced).status).toBe("on-target");
     expect(summarize(meal({ ...BUTTER, amount: 74, max: 50 }, { ...CHICKEN, amount: 100 })).status).toBe("outside-limits");
-    expect(summarize(meal({ ...BUTTER, amount: 74, max: 50, locked: true }, { ...CHICKEN, amount: 100 })).status).toBe("on-target");
+    expect(summarize(meal({ ...BUTTER, amount: 74, max: 50, option: "fixed" }, { ...CHICKEN, amount: 100 })).status).toBe("on-target");
   });
 
   test("limits for the whole meal", () => {
@@ -156,12 +187,37 @@ describe("keeping the meal on the device", () => {
     }
   });
 
+  test("a meal kept before the options had their own names is read as it was", () => {
+    const store = storage();
+    const older = (item: Ingredient, locked: boolean, like: number) => {
+      const { option: _, ...rest } = item;
+      return { ...rest, locked, like };
+    };
+    store.items.set("keto-balance/meal/v1", JSON.stringify({ ...meal(), ingredients: [older(BUTTER, true, 0), older(CHICKEN, false, 1)] }));
+    expect(loadMeal(store)).toEqual(meal({ ...BUTTER, option: "fixed" }, CHICKEN));
+  });
+
+  test("the balanced side is kept with the meal, and left out if it can't be read", () => {
+    const store = storage();
+    const balanced: BalancedMeal = { ...meal(BUTTER, SPINACH), amounts: [12, 50], strategy: "spread", rounded: true, tolerance: 0.05,
+                                     method: "spread", kitchenMeasures: true };
+    saveMeal(store, { ...meal(BUTTER), balanced });
+    expect(loadMeal(store)).toEqual({ ...meal(BUTTER), balanced });
+    for (const changes of [{ amounts: [12] }, { amounts: [12, "50"] }, { method: "favorites" }, { strategy: "favorites" },
+                           { goals: {} }, { ingredients: 2 }]) {
+      store.items.set("keto-balance/meal/v1", JSON.stringify({ ...meal(BUTTER), balanced: { ...balanced, ...changes } }));
+      expect(loadMeal(store)).toEqual(meal(BUTTER));
+    }
+  });
+
   test("nothing kept, damaged or from an older shape reads as null", () => {
     const store = storage();
     expect(loadMeal(store)).toBeNull();
     store.items.set("keto-balance/meal/v1", "{not json");
     expect(loadMeal(store)).toBeNull();
     store.items.set("keto-balance/meal/v1", JSON.stringify({ ingredients: [{ name: "Butter" }], goals: { ratio: 2, netCarbs: true } }));
+    expect(loadMeal(store)).toBeNull();
+    store.items.set("keto-balance/meal/v1", JSON.stringify(meal({ ...BUTTER, option: "some" as "free" })));
     expect(loadMeal(store)).toBeNull();
     store.items.set("keto-balance/meal/v1", JSON.stringify({ ingredients: [], goals: { ratio: 0, netCarbs: true } }));
     expect(loadMeal(store)).toBeNull();

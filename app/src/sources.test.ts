@@ -64,7 +64,7 @@ describe("lookUpBarcode", () => {
 describe("ingredients from each source", () => {
   test("a USDA product starts at one serving, named in title case", () => {
     expect(fromBarcodeProduct("00036000291452", product("00036000291452"))).toMatchObject({
-      name: "Heavy Cream", brand: "Dairy", basis: "ml", amount: 15, portions: [["1 Tbsp", 15]], locked: false, like: 0,
+      name: "Heavy Cream", brand: "Dairy", basis: "ml", amount: 15, portions: [["1 Tbsp", 15]], option: "free",
       per100: { kcal: 340, fat: 36, protein: 2, carbs: 3, fiber: 0 },
       source: { kind: "usda", key: "00036000291452", fdcId: 9, updatedYear: 2024, precise: false },
     });

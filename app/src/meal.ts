@@ -1,14 +1,15 @@
 /**
- * The meal being built: its ingredients (with where their values came from), its goals, and
- * every change the screen can make, as a reducer so that the logic doesn't depend on the UI
- * library. Also turns the meal into Balance's input, and keeps it on the device.
+ * The meal being built: its ingredients (with where their values came from, and what Balance may
+ * do with each), its goals, and the amounts Balance found last (balanced.ts); with every change
+ * the screen can make, as a reducer so that the logic doesn't depend on the UI library. Also
+ * turns the meal into Balance's input, and keeps it on the device.
  */
 
-import { LIMITS, Meal, MealError, type LimitName, type MealInput, type Suggestion } from "./ketoBalance";
+import { LIMITS, Meal, MealError, type LimitName, type MealInput, type Strategy } from "./ketoBalance";
 import type { Per100 } from "./foodData";
 import { householdStep } from "./household";
 import { netCarbs, type Basis } from "./nutrition";
-import { DEFAULT_SETTINGS, type Settings } from "./settings";
+import { DEFAULT_SETTINGS, METHODS, type Method, type Settings } from "./settings";
 
 /**
  * Amounts are rounded to this kitchen-scale step: grams, or ml for foods measured by volume.
@@ -16,7 +17,16 @@ import { DEFAULT_SETTINGS, type Settings } from "./settings";
  */
 export const STEP = 1;
 
-export type Like = -1 | 0 | 1;
+/**
+ * What Balance may do with an ingredient's amount: change it either way, keep it, only add to it
+ * ("up"), only cut it ("down"), or make it the most or the least the goals allow (one ingredient
+ * of the meal at most has one of these two).
+ */
+export const OPTIONS = ["free", "fixed", "up", "down", "most", "least"] as const;
+export type Option = (typeof OPTIONS)[number];
+
+/** Whether an option asks for the most or the least of an ingredient, which then decides how the meal changes. */
+export const isAim = (option: Option): option is "most" | "least" => option === "most" || option === "least";
 
 /** Where an ingredient's values came from, to show it and to check it later. */
 export type Source =
@@ -39,10 +49,8 @@ export interface Ingredient {
   basis: Basis;
   per100: Per100;
   amount: number;
-  /** Balance keeps this amount as it is. */
-  locked: boolean;
-  /** Liked (1) or disliked (-1): "favor what I like" adds or cuts it more readily. */
-  like: Like;
+  option: Option;
+  /** Limits for Balance, in the unit of `amount`. */
   min: number | null;
   max: number | null;
   /** Household measures with their amounts, such as ["1 Tbsp", 15]. */
@@ -70,26 +78,46 @@ export function limitsSet(limits: MealLimits | undefined): [LimitName, [number |
   });
 }
 
+/**
+ * The amounts Balance found, with the meal they were found for, as it was then: the screen's
+ * right side, which stays (marked out of date) when the meal is changed (see balanced.ts).
+ */
+export interface BalancedMeal {
+  ingredients: Ingredient[];
+  goals: Goals;
+  /** Balance's amount for each of them. */
+  amounts: number[];
+  /** How the amounts were found; null when the meal was balanced already. */
+  strategy: Strategy | null;
+  /** Whether the amounts are on their steps (whole grams, or kitchen measures), and how far that may move the ratio. */
+  rounded: boolean;
+  tolerance: number | null;
+  /** The settings they were found with. */
+  method: Method;
+  kitchenMeasures: boolean;
+}
+
 export interface MealState {
   ingredients: Ingredient[];
   goals: Goals;
+  balanced?: BalancedMeal;
   /** The saved meal this one was opened from (saving it again updates that one). */
   name?: string;
 }
 
-/** The goal a new meal starts with; general keto, which the user can change in Goals. */
+/** The goal a new meal starts with; general keto, which the user can change in Balance's options. */
 export const DEFAULT_GOALS: Goals = { ratio: 2, netCarbs: true };
 export const EMPTY_MEAL: MealState = { ingredients: [], goals: DEFAULT_GOALS };
 
-export type IngredientChanges = Partial<Pick<Ingredient, "name" | "amount" | "locked" | "like" | "min" | "max">>;
+export type IngredientChanges = Partial<Pick<Ingredient, "amount" | "option" | "min" | "max">>;
 
 export type MealAction =
   | { type: "add"; ingredient: Ingredient }
   | { type: "remove"; id: string }
   | { type: "update"; id: string; changes: IngredientChanges }
   | { type: "values"; id: string; per100: Per100; source: Source }
-  | { type: "apply"; amounts: readonly (readonly [id: string, amount: number])[] }
   | { type: "goals"; goals: Partial<Goals> }
+  | { type: "balanced"; balanced: BalancedMeal | null }
   | { type: "name"; name: string }
   | { type: "load"; meal: MealState };
 
@@ -101,9 +129,14 @@ export function newId(): string {
   return `${Date.now().toString(36)}-${made.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** A new ingredient: nothing kept, no preference, no limits. */
-export function createIngredient(fields: Omit<Ingredient, "id" | "locked" | "like" | "min" | "max">): Ingredient {
-  return { ...fields, id: newId(), locked: false, like: 0, min: null, max: null };
+/** A new ingredient: free to change, without limits. */
+export function createIngredient(fields: Omit<Ingredient, "id" | "option" | "min" | "max">): Ingredient {
+  return { ...fields, id: newId(), option: "free", min: null, max: null };
+}
+
+/** The ingredients with at most one the most or the least: the one given, else the first; the others are free to change. */
+function withOneAim(ingredients: Ingredient[], id = ingredients.find((item) => isAim(item.option))?.id): Ingredient[] {
+  return ingredients.map((item) => (isAim(item.option) && item.id !== id ? { ...item, option: "free" } : item));
 }
 
 export function mealReducer(meal: MealState, action: MealAction): MealState {
@@ -112,29 +145,23 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
       return { ...meal, ingredients: [...meal.ingredients, action.ingredient] };
     case "remove":
       return { ...meal, ingredients: meal.ingredients.filter((item) => item.id !== action.id) };
-    case "update":
-      return {
-        ...meal,
-        ingredients: meal.ingredients.map((item) => (item.id === action.id ? { ...item, ...action.changes } : item)),
-      };
+    case "update": {
+      const ingredients = meal.ingredients.map((item) => (item.id === action.id ? { ...item, ...action.changes } : item));
+      const aimed = action.changes.option !== undefined && isAim(action.changes.option);
+      return { ...meal, ingredients: aimed ? withOneAim(ingredients, action.id) : ingredients };
+    }
     case "values":
       return {
         ...meal,
         ingredients: meal.ingredients.map((item) =>
           item.id === action.id ? { ...item, per100: action.per100, source: action.source } : item),
       };
-    case "apply": {
-      const amounts = new Map(action.amounts);
-      return {
-        ...meal,
-        ingredients: meal.ingredients.map((item) => {
-          const amount = amounts.get(item.id);
-          return amount === undefined ? item : { ...item, amount };
-        }),
-      };
-    }
     case "goals":
       return { ...meal, goals: { ...meal.goals, ...action.goals } };
+    case "balanced": {
+      const { balanced: _, ...rest } = meal;
+      return action.balanced === null ? rest : { ...rest, balanced: action.balanced };
+    }
     case "name":
       return { ...meal, name: action.name };
     case "load":
@@ -143,10 +170,22 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
 }
 
 /**
+ * An ingredient's limits for Balance: its own, with "only increase" keeping at least its amount
+ * and "only decrease" at most its amount, unless its own limits ask for more or less than that.
+ * (Limits the wrong way round are kept, for Balance to say so.)
+ */
+function limitsFor({ option, amount, min, max }: Ingredient): { min: number | null; max: number | null } {
+  if (min !== null && max !== null && min > max) return { min, max };
+  const now = Math.max(min ?? 0, Math.min(amount, max ?? Infinity));
+  return { min: option === "up" ? now : min, max: option === "down" ? now : max };
+}
+
+/**
  * The meal in Balance's input format (that of test_vectors/meals.json). With kitchen measures,
  * ingredients that have them get their own step (householdStep); the others keep STEP.
  */
-export function toMealInput(meal: MealState, settings: Settings = DEFAULT_SETTINGS): MealInput {
+export function toMealInput(meal: Pick<MealState, "ingredients" | "goals">,
+                            settings: Pick<Settings, "kitchenMeasures"> = DEFAULT_SETTINGS): MealInput {
   return {
     ingredients: meal.ingredients.map((item) => {
       const step = settings.kitchenMeasures ? householdStep(item, item.amount) : null;
@@ -155,10 +194,9 @@ export function toMealInput(meal: MealState, settings: Settings = DEFAULT_SETTIN
         per100: { fat: item.per100.fat, protein: item.per100.protein, carbs: item.per100.carbs, fiber: item.per100.fiber,
                   kcal: item.per100.kcal },
         amount: item.amount,
-        min: item.min,
-        max: item.max,
-        locked: item.locked,
-        like: item.like,
+        ...limitsFor(item),
+        locked: item.option === "fixed",
+        ...(isAim(item.option) ? { aim: item.option } : {}),
         ...(step !== null ? { step } : {}),
       };
     }),
@@ -171,12 +209,9 @@ export function toMealInput(meal: MealState, settings: Settings = DEFAULT_SETTIN
   };
 }
 
-/** The amounts a suggestion sets, by ingredient id (the ids are those of the meal that was balanced). */
-export function suggestionAmounts(ids: readonly string[], suggestion: Suggestion): [string, number][] {
-  return ids.map((id, i) => [id, suggestion.amounts[i]]);
-}
-
-export type MealStatus = "empty" | "no-ratio" | "check-limits" | "below" | "above" | "outside-limits" | "on-target";
+/** "close" is only for amounts Balance had to round further from the goal (balanced.ts). */
+export type MealStatus =
+  | "empty" | "no-ratio" | "check-limits" | "below" | "above" | "close" | "outside-limits" | "on-target";
 
 export interface MealSummary {
   kcal: number;
@@ -192,7 +227,7 @@ export interface MealSummary {
  * The meal's totals and how they compare with the goals, worked out the way Balance does,
  * so that "on target" here means Balance would find the meal already balanced.
  */
-export function summarize(meal: MealState): MealSummary {
+export function summarize(meal: Pick<MealState, "ingredients" | "goals">): MealSummary {
   const zero = { kcal: 0, fat: 0, protein: 0, carbs: 0, ratio: null, tolerance: 0 };
   if (meal.ingredients.length === 0) return { ...zero, status: "empty" };
   let checked: Meal;
@@ -243,8 +278,7 @@ export function saveMeal(storage: Store, meal: MealState): void {
 /** The meal kept on the device, or null if there's none (or it can't be read). */
 export function loadMeal(storage: Store): MealState | null {
   try {
-    const meal: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
-    return isMealState(meal) ? meal : null;
+    return readMeal(JSON.parse(storage.getItem(STORAGE_KEY) ?? "null"));
   } catch {
     return null;
   }
@@ -266,17 +300,52 @@ function isIngredient(value: unknown): value is Ingredient {
     && (item.basis === "g" || item.basis === "ml") && isNumber(item.amount) && item.amount >= 0
     && typeof per100 === "object" && per100 !== null
     && isNumber(per100.kcal) && isNumber(per100.fat) && isNumber(per100.protein) && isNumber(per100.carbs)
-    && isNumberOrNull(per100.fiber) && typeof item.locked === "boolean" && [-1, 0, 1].includes(item.like)
+    && isNumberOrNull(per100.fiber) && OPTIONS.includes(item.option)
     && isNumberOrNull(item.min) && isNumberOrNull(item.max) && Array.isArray(item.portions)
     && typeof item.source === "object" && item.source !== null;
 }
 
-/** A meal as kept on the device (checked, since storage can hold anything). */
-export function isMealState(value: unknown): value is MealState {
+/**
+ * Ingredients as kept on the device, or null if any can't be read. Those kept before 10 Dec 2026
+ * had `locked` (now "fixed") and `like` (dropped with the suggestion that used it).
+ */
+function readIngredients(value: unknown): Ingredient[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: unknown[] = value.map((item: unknown) => {
+    if (typeof item !== "object" || item === null || "option" in item || !("locked" in item)) return item;
+    const { locked, like: _, ...rest } = item as { locked: unknown; like?: unknown };
+    return { ...rest, option: locked === true ? "fixed" : "free" };
+  });
+  return items.every(isIngredient) ? withOneAim(items) : null;
+}
+
+function isGoals(value: unknown): value is Goals {
+  const goals = value as Goals;
+  return typeof goals === "object" && goals !== null && isNumber(goals.ratio) && goals.ratio > 0
+    && typeof goals.netCarbs === "boolean" && (goals.limits === undefined || isLimits(goals.limits));
+}
+
+/** The balanced side of a meal kept on the device; undefined if there's none, or it can't be read. */
+function readBalanced(value: unknown): BalancedMeal | undefined {
+  const balanced = value as BalancedMeal;
+  if (typeof balanced !== "object" || balanced === null) return undefined;
+  const ingredients = readIngredients(balanced.ingredients);
+  const readable = ingredients !== null && isGoals(balanced.goals) && Array.isArray(balanced.amounts)
+    && balanced.amounts.length === ingredients.length && balanced.amounts.every((amount) => isNumber(amount) && amount >= 0)
+    && (balanced.strategy === null || ["fewest", "spread", "most", "least"].includes(balanced.strategy))
+    && typeof balanced.rounded === "boolean" && isNumberOrNull(balanced.tolerance)
+    && METHODS.includes(balanced.method) && typeof balanced.kitchenMeasures === "boolean";
+  return readable ? { ...balanced, ingredients } : undefined;
+}
+
+/** A meal as kept on the device, or null if it can't be read (checked, since storage can hold anything). */
+export function readMeal(value: unknown): MealState | null {
   const meal = value as MealState;
-  return typeof meal === "object" && meal !== null && Array.isArray(meal.ingredients)
-    && meal.ingredients.every(isIngredient) && typeof meal.goals === "object" && meal.goals !== null
-    && isNumber(meal.goals.ratio) && meal.goals.ratio > 0 && typeof meal.goals.netCarbs === "boolean"
-    && (meal.goals.limits === undefined || isLimits(meal.goals.limits))
-    && (meal.name === undefined || typeof meal.name === "string");
+  if (typeof meal !== "object" || meal === null || !isGoals(meal.goals)) return null;
+  if (meal.name !== undefined && typeof meal.name !== "string") return null;
+  const ingredients = readIngredients(meal.ingredients);
+  if (ingredients === null) return null;
+  const { balanced: kept, ...rest } = meal;
+  const balanced = readBalanced(kept);
+  return { ...rest, ingredients, ...(balanced !== undefined ? { balanced } : {}) };
 }

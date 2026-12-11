@@ -16,6 +16,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { EARLY_THEME } from "../src/theme.ts";
 
 const FILE = "licenses.html";
 const APP = fileURLToPath(new URL("../", import.meta.url));
@@ -105,13 +106,13 @@ export function licensesPage(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open-source licenses · Keto Balance</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>${EARLY_THEME}</script>
 <style>
   /* The app's colors and font (src/ui/styles.css). */
-  :root { color-scheme: light dark; --bg: #f5f4ef; --card: #ffffff; --text: #1d2321; --line: #d9dcd6; --accent: #1d6b57;
+  :root { color-scheme: dark; --bg: #141816; --card: #1e2421; --text: #e8ece9; --line: #36403b; --accent: #5cc3a3;
           font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #141816; --card: #1e2421; --text: #e8ece9; --line: #36403b; --accent: #5cc3a3; }
-  }
+  :root[data-theme="light"] { color-scheme: light; --bg: #f5f4ef; --card: #ffffff; --text: #1d2321; --line: #d9dcd6;
+                              --accent: #1d6b57; }
   body { margin: 0; }
   main { max-width: 48rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
   a { color: var(--accent); }

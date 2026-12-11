@@ -26,13 +26,14 @@ import {
   describeSource, factsLine, fiberAddedNote, fromBarcodeProduct, fromGenericFood, fromLabel, fromMyProduct, fromOffProduct,
   joinWords, lookUpBarcode, productNotes, type BarcodeLookup,
 } from "../sources";
+import { Sheet } from "./dialogs";
 import { focusLost, useFocusIfLost, useGenericFoods, type FoodDataState } from "./hooks";
 import { NumberField } from "./NumberField";
 
 type Tab = "barcode" | "search" | "label";
 
 const OFFLINE = "you're offline, and this barcode's product data isn't on this device yet. Try again online, or enter it "
-  + "from the label. (To look up any barcode offline, download all products in Goals while you're online.)";
+  + "from the label. (To look up any barcode offline, download all products in Settings while you're online.)";
 
 /** Said for any failure but being offline, in place of the technical details (which go to the console). */
 const TECHNICAL = "there was a technical error. Try again, or enter it from the label.";
@@ -62,32 +63,11 @@ interface Props {
 
 /** The "Add an ingredient" sheet: by barcode, by searching generic foods, or from a label. */
 export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>("barcode");
   const [label, setLabel] = useState<{ form: LabelForm; key: string | null; edit: number }>(
     { form: EMPTY_LABEL, key: null, edit: 0 },
   );
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element !== null && !element.open) element.showModal();
-  }, []);
-
-  const closing = useRef(false);
-  /**
-   * Closes the sheet as the browser does on Escape, which puts the focus back where it was (Add
-   * an ingredient), and tells the page at once: the dialog's close event comes later, and the
-   * sheet could be opened again before it.
-   */
-  const close = () => {
-    closing.current = true;
-    dialog.current?.close();
-    onClose();
-  };
-  const add = (ingredient: Ingredient) => {
-    onAdd(ingredient);
-    close();
-  };
   const enterLabel = (form: LabelForm, key: string | null) => {
     setLabel((current) => ({ form, key, edit: current.edit + 1 }));
     setTab("label");
@@ -101,50 +81,46 @@ export function AddIngredient({ food, netCarbs, onAdd, onClose }: Props) {
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="sheet"
-      aria-labelledby="add-title"
-      onCancel={close}   // Escape (or Back on Android)
-      onClose={() => closing.current || onClose()}   // closed some other way
-    >
-      <div className="sheet-head">
-        <h2 id="add-title">Add an ingredient</h2>
-        <button type="button" className="close" aria-label="Close" onClick={close}>
-          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
-            <path d="M2 2 12 12M12 2 2 12" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-          </svg>
-        </button>
-      </div>
-      <div role="tablist" aria-label="How to find it" className="tabs">
-        {TABS.map(([id, text]) => (
-          <button
-            type="button"
-            role="tab"
-            key={id}
-            id={`tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`panel-${id}`}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            onKeyDown={moveTab}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tab-panel">
-        {food.error !== null && tab !== "label" ? (
-          <p className="error">The food data couldn't load ({food.error}). You can still enter values from a label.</p>
-        ) : tab === "barcode" ? (
-          <BarcodeTab food={food} netCarbs={netCarbs} onAdd={add} onEnterLabel={enterLabel} />
-        ) : tab === "search" ? (
-          <SearchTab food={food} netCarbs={netCarbs} onAdd={add} />
-        ) : (
-          <LabelTab key={label.edit} initial={label.form} barcodeKey={label.key} onAdd={add} />
-        )}
-      </div>
-    </dialog>
+    <Sheet title="Add an ingredient" onClose={onClose}>
+      {(close) => {
+        const add = (ingredient: Ingredient) => {
+          onAdd(ingredient);
+          close();
+        };
+        return (
+          <>
+            <div role="tablist" aria-label="How to find it" className="tabs">
+              {TABS.map(([id, text]) => (
+                <button
+                  type="button"
+                  role="tab"
+                  key={id}
+                  id={`tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls={`panel-${id}`}
+                  tabIndex={tab === id ? 0 : -1}
+                  onClick={() => setTab(id)}
+                  onKeyDown={moveTab}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tab-panel">
+              {food.error !== null && tab !== "label" ? (
+                <p className="error">The food data couldn't load ({food.error}). You can still enter values from a label.</p>
+              ) : tab === "barcode" ? (
+                <BarcodeTab food={food} netCarbs={netCarbs} onAdd={add} onEnterLabel={enterLabel} />
+              ) : tab === "search" ? (
+                <SearchTab food={food} netCarbs={netCarbs} onAdd={add} />
+              ) : (
+                <LabelTab key={label.edit} initial={label.form} barcodeKey={label.key} onAdd={add} />
+              )}
+            </div>
+          </>
+        );
+      }}
+    </Sheet>
   );
 }
 

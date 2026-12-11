@@ -1,13 +1,15 @@
 /**
- * React hooks the screen shares: the food data, Balance in its worker, and keeping the keyboard
- * focus somewhere useful when what had it closes or goes away.
+ * React hooks the screen shares: the food data, Balance in its worker, the screen's width, and
+ * keeping the keyboard focus somewhere useful when what had it goes away.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { BalanceClient } from "../balanceClient";
+import { balancedFrom, balanceKey, summarizeBalanced } from "../balanced";
+import { balancedNotes, changeCount, explainProblem, type Explanation } from "../explain";
 import { fetchJson, FoodData, type GenericFood } from "../foodData";
-import type { BalanceResult } from "../ketoBalance";
-import { toMealInput, type MealState } from "../meal";
+import { formatRatio } from "../format";
+import { toMealInput, type BalancedMeal, type MealState } from "../meal";
 import type { Settings } from "../settings";
 
 export interface FoodDataState {
@@ -69,39 +71,79 @@ export function balanceClient(): BalanceClient {
   return client;
 }
 
-/** One Balance run: for which meal (its input as JSON, and its ingredient ids), and how it went. */
-export interface BalanceRun {
+/** Why the last run found no amounts, and the meal (and settings) it was for, as balanceKey's text. */
+export interface Failure {
   key: string;
-  ids: string[];
-  goalRatio: number;
-  /** Whether the meal counts net carbs, to name a carbs limit as Goals does. */
-  netCarbs: boolean;
-  running: boolean;
-  result: BalanceResult | null;
-  error: string | null;
+  explanation: Explanation;
 }
 
-/** Balance the meal on request; the run is shown only while the meal (and how it's rounded) is unchanged. */
-export function useBalance(meal: MealState, settings: Settings): { run: BalanceRun | null; start: () => void } {
-  const [run, setRun] = useState<BalanceRun | null>(null);
-  const key = useMemo(() => JSON.stringify(toMealInput(meal, settings)), [meal, settings]);
+const TECHNICAL: Explanation = { headline: "Balance didn't work.", advice: "There was a technical error. Try again, or reload the page.", details: [] };
+
+/** Balance's answer in a sentence, for screen readers. */
+function balancedNews(balanced: BalancedMeal): string {
+  if (balanced.strategy === null) return balancedNotes(balanced)[0];
+  const changes = changeCount(balanced);
+  return `Balanced at ${formatRatio(summarizeBalanced(balanced).ratio)}, with ${changes} ${changes === 1 ? "amount" : "amounts"} changed.`;
+}
+
+/**
+ * Balance the meal on request. `onBalanced` gets the amounts found (or null, and `failure` says
+ * why); `forget` drops a run still going and the last failure, as the meal is another one now.
+ */
+export function useBalance(meal: MealState, settings: Settings, onBalanced: (balanced: BalancedMeal | null) => void) {
+  const [running, setRunning] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  /** The answer in a sentence, for a status message that stays on the page (which screen readers read out). */
+  const [news, setNews] = useState("");
+  const latest = useRef(0);
   useEffect(() => {
     balanceClient();
   }, []);
-  const start = useCallback(() => {
-    const input = toMealInput(meal, settings);
-    const runKey = JSON.stringify(input);
-    setRun({ key: runKey, ids: meal.ingredients.map((item) => item.id), goalRatio: meal.goals.ratio, netCarbs: meal.goals.netCarbs,
-             running: true,
-             result: null, error: null });
-    const finish = (changes: Partial<BalanceRun>) =>
-      setRun((current) => (current !== null && current.key === runKey ? { ...current, ...changes, running: false } : current));
-    balanceClient().balance(input).then(
-      (result) => finish({ result }),
-      (error: unknown) => finish({ error: error instanceof Error ? error.message : String(error) }),
+  const forget = useCallback(() => {
+    latest.current += 1;
+    setRunning(false);
+    setFailure(null);
+    setNews("");
+  }, []);
+  const start = () => {
+    latest.current += 1;
+    const run = latest.current;
+    const finish = (balanced: BalancedMeal | null, explanation: Explanation | null) => {
+      if (run !== latest.current) return;
+      setRunning(false);
+      setFailure(explanation === null ? null : { key: balanceKey(meal, settings), explanation });
+      setNews(balanced !== null ? balancedNews(balanced) : explanation?.headline ?? "");
+      onBalanced(balanced);
+    };
+    setRunning(true);
+    setNews("Balancing…");
+    balanceClient().balance(toMealInput(meal, settings)).then(
+      (result) => {
+        const balanced = balancedFrom(meal, settings, result);
+        finish(balanced, balanced !== null ? null
+          : explainProblem(result.problem ?? { code: "unknown" }, meal.goals.ratio, meal.goals.netCarbs));
+      },
+      (error: unknown) => {
+        console.error(error);
+        finish(null, TECHNICAL);
+      },
     );
-  }, [meal, settings]);
-  return { run: run !== null && run.key === key ? run : null, start };
+  };
+  return { running, failure, news, start, forget };
+}
+
+/** Screens too narrow for both sides of the meal next to each other: phones, and small tablets held upright. */
+const NARROW = "(max-width: 55.99rem)";
+
+export const isNarrow = () => matchMedia(NARROW).matches;
+
+/** Whether the screen is narrow, kept up to date as a phone is turned or a window resized. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore((changed) => {
+    const screen = matchMedia(NARROW);
+    screen.addEventListener("change", changed);
+    return () => screen.removeEventListener("change", changed);
+  }, isNarrow);
 }
 
 /** Whether the focus is lost: the control that had it was removed, so it's on the page itself. */
@@ -111,10 +153,10 @@ export function focusLost(): boolean {
 
 /**
  * For what's shown in place of the control that had the focus (the product for a guess or a
- * search result picked, the undo message after Remove): focuses it when it appears, if the focus
- * was lost with that control, so that it isn't left on the page and the next Tab doesn't start
- * from the top. Give the element tabIndex={-1} unless it's a control. Only for what appears
- * after something the user did: when the page loads, the focus is on the page as well.
+ * search result picked, the undo message after removing an ingredient): focuses it when it
+ * appears, if the focus was lost with that control, so that it isn't left on the page and the
+ * next Tab doesn't start from the top. Give the element tabIndex={-1} unless it's a control. Only
+ * for what appears after something the user did: when the page loads, the focus is on the page as well.
  */
 export function useFocusIfLost<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null);
@@ -122,23 +164,4 @@ export function useFocusIfLost<T extends HTMLElement>(): RefObject<T | null> {
     if (focusLost()) ref.current?.focus();
   }, []);
   return ref;
-}
-
-/**
- * A panel shown by a button (Goals, Meals). Closing it puts the focus back on the button that
- * opened it, as its own Done button, which had the focus, goes with it.
- */
-export function usePanel(): { open: boolean; show: () => void; close: () => void; toggle: () => void } {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
-  const show = useCallback(() => {
-    // (A tap doesn't focus a button on iPhones, so the focus may be on the page itself.)
-    opener.current = document.activeElement instanceof HTMLElement && !focusLost() ? document.activeElement : null;
-    setOpen(true);
-  }, []);
-  const close = useCallback(() => {
-    setOpen(false);
-    if (opener.current?.isConnected) opener.current.focus();
-  }, []);
-  return { open, show, close, toggle: () => (open ? setOpen(false) : show()) };
 }

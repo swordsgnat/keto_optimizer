@@ -7,7 +7,7 @@
  * page switches to it without asking). Then it stops serving and turns the network off, and
  * checks that the app still opens, keeps the meal, balances, searches foods, and finds the
  * product looked up before, and that a product never looked up gets a clear message. Last, it
- * serves the app again to download all products (Goals, "Offline use"), and checks offline
+ * serves the app again to download all products (Settings, "Offline use"), and checks offline
  * that the product never looked up is found, until the products are removed again, and that the
  * open-source licenses page opens offline. The "Offline use" section, once the products are
  * downloaded, is also checked for accessibility with axe-core.
@@ -94,6 +94,7 @@ const network = (offline) => b.send("Network.emulateNetworkConditions", { offlin
 const barcodeFilesKept = `caches.open("data").then((cache) => cache.keys())
   .then((keys) => keys.filter((r) => r.url.includes("/data/barcodes/")).length)`;
 const addByBarcode = async (digits) => {
+  await b.evaluate(`$click(".side-tab", "Your meal")`);
   await b.evaluate(`$click("button", "Add an ingredient")`);
   await b.waitFor("document.querySelector('dialog[open] #barcode-digits')", "the add sheet");
   await b.evaluate(`$type("#barcode-digits", ${JSON.stringify(digits)})`);
@@ -175,8 +176,9 @@ try {
   await check("the meal is still there", "document.querySelectorAll('.ingredient').length === 2");
 
   await b.evaluate(`$click("button.balance")`);
-  await b.waitFor("document.querySelector('.suggestion, .problem, .done')", "Balance's answer", 60000);
-  await check("Balance works offline", "document.querySelectorAll('.suggestion').length >= 1");
+  await b.waitFor("document.querySelector('#side-balanced .line, .problem')", "Balance's answer", 60000);
+  await check("Balance works offline", `document.querySelectorAll("#side-balanced .line").length === 2
+    && ${text("#side-balanced .status")} === "On target"`);
   await b.shot("offline-balanced");
 
   await addByBarcode("044100105401");
@@ -187,7 +189,7 @@ try {
   await addByBarcode("0688267061509");
   await b.waitFor("document.querySelector('.product h3, .error')", "the lookup");
   await check("a product never looked up says why it can't be found", `${text(".barcode-tab .error")}.includes("you're offline")
-    && ${text(".barcode-tab .error")}.includes("download all products in Goals")`);
+    && ${text(".barcode-tab .error")}.includes("download all products in Settings")`);
   await b.shot("offline-unknown-barcode", { full: false });
   await b.evaluate(`$click("[role=tab]", "Search foods")`);
   await b.waitFor("document.querySelector('#food-search')", "search");
@@ -199,7 +201,7 @@ try {
   // Online again: download all products, as before going somewhere without signal.
   await serve();
   await network(false);
-  await b.evaluate(`$click("button", "Goals")`);
+  await b.evaluate(`$click("button", "Settings")`);
   await b.waitFor(`$text(".offline button", "Download all products")`, "the offer to download all products", 30000);
   await check("the offer gives the size", `${text(".offline button")}.startsWith("Download all products (")
     && ${text(".offline button")}.endsWith(" MB)")`);
@@ -224,7 +226,7 @@ try {
   await b.waitFor("document.querySelector('.product h3, .error')", "the lookup");
   await check("with all products downloaded, one never looked up is found offline", `${text(".product h3")} === "Sour Cream"`);
   await b.evaluate(`$click(".close")`);
-  await b.evaluate(`$click("button", "Goals")`);
+  await b.evaluate(`$click("button", "Settings")`);
   await b.waitFor(`$text(".offline button", "Remove them from this device")`, "the downloaded products");
   await b.evaluate(`$click(".offline button", "Remove them from this device")`);
   await b.waitFor(`$text(".offline button", "Download all products")`, "the products to be removed");

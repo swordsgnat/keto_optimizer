@@ -1,7 +1,7 @@
 /** Tests for savedMeals.ts: saving meals by name, deleting and restoring them, and damaged or full storage. */
 
 import { expect, test } from "vitest";
-import { createIngredient, EMPTY_MEAL, type MealState } from "./meal";
+import { createIngredient, EMPTY_MEAL, type BalancedMeal, type MealState } from "./meal";
 import { deleteSavedMeal, loadSavedMeals, restoreSavedMeal, saveMealAs } from "./savedMeals";
 
 function storage() {
@@ -32,6 +32,14 @@ test("save, list newest first, replace by name, delete and restore", () => {
   expect(loadSavedMeals(store).map((saved) => saved.name)).toEqual(["Lunch"]);
   restoreSavedMeal(store, again);
   expect(loadSavedMeals(store).map((saved) => saved.name)).toEqual(["breakfast", "Lunch"]);
+});
+
+test("a meal is saved with its balanced amounts", () => {
+  const store = storage();
+  const balanced: BalancedMeal = { ...BREAKFAST, amounts: [150], strategy: "fewest", rounded: true, tolerance: 0.05,
+                                   method: "fewest", kitchenMeasures: false };
+  saveMealAs(store, "Breakfast", { ...BREAKFAST, balanced });
+  expect(loadSavedMeals(store)[0].meal).toEqual({ ...BREAKFAST, name: "Breakfast", balanced });
 });
 
 test("damaged entries are left out, and a full storage is reported", () => {

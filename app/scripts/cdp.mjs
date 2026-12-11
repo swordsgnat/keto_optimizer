@@ -69,6 +69,10 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     }
     throw new Error(`timed out waiting for ${what}${last ? ` (${last.message})` : ""}`);
   };
+  /**
+   * A screenshot, of the whole page unless `full` is false. For the whole page the browser makes
+   * the window tiny for a moment, so a popup beside its button closes: take those without it.
+   */
   const shot = async (name, { full = true } = {}) => {
     const params = { format: "png" };
     if (full) {
@@ -89,52 +93,63 @@ export async function launch(edge, outDir, { port = 9333, width = 400, height = 
     await send("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...(text === undefined ? {} : { text }) });
     await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
   };
+  /** Clicks the mouse at a point of the window. */
+  const click = async (x, y) => {
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+  };
+  /** Makes the window another size: a computer's, after a phone's. */
+  const resize = async (w, h) => {
+    [width, height] = [w, h];
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  };
   const close = async () => {
     try { await send("Browser.close"); } catch { /* already closing */ }
     ws.close();
     browser.kill();
   };
-  return { send, evaluate, waitFor, shot, navigate, press, close, logs, on };
+  return { send, evaluate, waitFor, shot, navigate, press, click, resize, close, logs, on };
 }
 
 /** axe-core (a devDependency), run in the page to check accessibility. */
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 /** Rules for WCAG 2.2 levels A and AA, and axe's best practices. */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
-/** The rules that depend on the colors, checked again in dark colors. */
+/** The rules that depend on the colors, checked again in light colors. */
 const COLOR_RULES = ["color-contrast", "link-in-text-block"];
 
 /**
  * Checks the page as it is now with axe-core: all its rules for WCAG 2.2 A and AA and its best
- * practices in light colors, then the color rules in dark colors. Returns the `problems` found,
- * and what axe couldn't decide on its own (`toCheck`, such as contrast over an image), each with
- * its rule, impact, description and elements, and `dark` for those in dark colors. With
- * `within` (a selector), only that part of the page is checked.
+ * practices in dark colors (the app's default), then the color rules in light colors. Returns the
+ * `problems` found, and what axe couldn't decide on its own (`toCheck`, such as contrast over an
+ * image), each with its rule, impact, description and elements, and `light` for those in light
+ * colors. With `within` (a selector), only that part of the page is checked.
  */
 export async function checkAccessibility(b, within) {
   if (await b.evaluate("typeof axe === 'undefined'")) await b.evaluate(`${AXE}\n;true`);
-  const scheme = (value) => b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+  const colors = (theme) => b.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
   const context = within === undefined ? "document" : JSON.stringify(within);
   const run = (runOnly) => b.evaluate(`axe.run(${context}, { runOnly: ${JSON.stringify(runOnly)}, resultTypes: ["violations", "incomplete"] })
     .then((r) => [r.violations, r.incomplete].map((found) => found.map((v) => ({ rule: v.id, impact: v.impact, help: v.help,
       nodes: v.nodes.map((n) => ({ target: n.target.join(" "), html: n.html, summary: n.failureSummary })) }))))`);
-  await scheme("light");
+  await colors("dark");
   const [problems, toCheck] = await run({ type: "tag", values: AXE_TAGS });
-  await scheme("dark");
+  await colors("light");
   try {
-    const inDark = (found) => found.map((item) => ({ ...item, dark: true }));
-    const [darkProblems, darkToCheck] = await run({ type: "rule", values: COLOR_RULES });
-    return { problems: [...problems, ...inDark(darkProblems)], toCheck: [...toCheck, ...inDark(darkToCheck)] };
+    const inLight = (found) => found.map((item) => ({ ...item, light: true }));
+    const [lightProblems, lightToCheck] = await run({ type: "rule", values: COLOR_RULES });
+    return { problems: [...problems, ...inLight(lightProblems)], toCheck: [...toCheck, ...inLight(lightToCheck)] };
   } finally {
-    await scheme("light");
+    await colors("dark");
   }
 }
 
 /** Problems from checkAccessibility in a line: "color-contrast (serious) at .muted, .note; …". */
 export function describeProblems(problems) {
-  return problems.map(({ rule, impact, nodes, dark }) => {
+  return problems.map(({ rule, impact, nodes, light }) => {
     const where = nodes.slice(0, 3).map((n) => n.target).join(", ") + (nodes.length > 3 ? ` and ${nodes.length - 3} more` : "");
-    return `${dark ? "dark colors: " : ""}${rule} (${impact}) at ${where}`;
+    return `${light ? "light colors: " : ""}${rule} (${impact}) at ${where}`;
   }).join("; ");
 }
 

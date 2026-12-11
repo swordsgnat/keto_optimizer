@@ -8,8 +8,10 @@
  * the ingredients in proportion to how much each one moves the ratio. Strategies:
  *   fewest     change as few ingredients as possible (up to 3), then as little as possible
  *   spread     let every unlocked ingredient change
- *   favorites  like spread, but liked ingredients are cheaper to increase and dearer to reduce
- *              (disliked ones the opposite); offered only when something is liked or disliked
+ * One ingredient can have an aim instead: as much ("most") or as little ("least") of it as the
+ * goals allow. That decides the amounts, so it's the only suggestion: the aim first, with every
+ * other ingredient at half its amount or more (so that the rest of the meal isn't traded away
+ * for it) unless the goals can't be reached that way, then as little change as possible.
  * Every suggestion keeps the meal's calories within half of where they started (unless the meal
  * has calorie limits, which replace that range), and each amount between half and double what
  * it was, unless the goals can't be reached that way. When the calories can't be kept within
@@ -36,12 +38,8 @@ export const MIN_PROTEIN_AND_CARBS = 0.1;   // grams; a meal without any has no 
 export const CALORIE_RANGE = 0.5;           // suggestions keep calories within this fraction of the meal's
 export const AMOUNT_RANGE = 2.0;            // and each amount between 1/2 and 2 times its own, when they can
 export const FEWEST_MAX_CHANGES = 3;        // beyond this, "fewest changes" isn't few
-/** Cost of adding and of removing, per gram squared, for liked (1), neutral (0) and disliked (-1). */
-export const LIKE_WEIGHTS: ReadonlyMap<number, readonly [number, number]> = new Map([
-  [1, [0.25, 4.0]],
-  [0, [1.0, 1.0]],
-  [-1, [4.0, 0.25]],
-]);
+/** Aims for one ingredient: as much or as little of it as the goals allow. */
+export const AIMS = ["most", "least"] as const;
 export const LIMITS = ["kcal", "fat", "protein", "carbs"] as const;
 const FEASIBILITY = 1e-6;
 const SAME_COST = 1e-6;   // relative; "fewest changes" keeps the first of costs this close
@@ -51,7 +49,8 @@ const TIE_BREAK = 1e-3;
 
 export type LimitName = (typeof LIMITS)[number];
 export type Side = "min" | "max";
-export type Strategy = "fewest" | "spread" | "favorites";
+export type Aim = (typeof AIMS)[number];
+export type Strategy = "fewest" | "spread" | Aim;
 
 /** A meal in the JSON format of test_vectors/meals.json; missing or null options take their defaults. */
 export interface MealInput {
@@ -77,7 +76,7 @@ export interface IngredientInput {
   min?: number | null;
   max?: number | null;
   locked?: boolean | null;     // only true locks
-  like?: number | null;        // -1, 0 or 1
+  aim?: Aim | null;            // as much or as little of it as possible (one ingredient at most)
   step?: number | null;        // its own step (such as one egg, or half a tablespoon); null: the meal's
 }
 
@@ -267,7 +266,8 @@ export class Meal {
   lower: number[] = [];
   upper: number[] = [];
   locked: boolean[] = [];
-  like: number[] = [];
+  /** The ingredient to have as much or as little of as possible; null: none. */
+  aim: [ingredient: number, aim: Aim] | null = null;
   /** Each ingredient's step: its own, else the meal's; null: not rounded. */
   steps: (number | null)[] = [];
   values: Record<LimitName, number[]> = { kcal: [], fat: [], protein: [], carbs: [] };
@@ -322,9 +322,14 @@ export class Meal {
       if (Math.min(fat, protein, carbs, fiber, kcal, amount, lower) < 0 || upper < lower) {
         throw new MealError("bad-value", `${name} has a negative value or reversed limits`);
       }
-      const like = optional(item, "like", 0.0, `${name} like`);
-      if (!LIKE_WEIGHTS.has(like)) {
-        throw new MealError("bad-value", `${name} like must be -1, 0 or 1`);
+      const aim = get(item, "aim") ?? null;
+      const locked = get(item, "locked") === true;
+      if (aim !== null && !(AIMS as readonly unknown[]).includes(aim)) {
+        throw new MealError("bad-value", `${name} aim must be most or least`);
+      }
+      if (aim !== null && !locked) {   // a locked ingredient keeps its amount, whatever its aim
+        if (this.aim !== null) throw new MealError("bad-value", "only one ingredient can have an aim");
+        this.aim = [this.names.length, aim as Aim];
       }
       const step = optional(item, "step", this.step, `${name} step`);
       if (step !== null && step <= 0) {
@@ -334,8 +339,7 @@ export class Meal {
       this.amount.push(amount);
       this.lower.push(lower);
       this.upper.push(upper);
-      this.locked.push(get(item, "locked") === true);
-      this.like.push(like);
+      this.locked.push(locked);
       this.steps.push(step);
       const usedCarbs = this.netCarbs ? Math.max(0.0, carbs - fiber) : carbs;
       for (const [key, value] of [["kcal", kcal], ["fat", fat], ["protein", protein], ["carbs", usedCarbs]] as const) {
@@ -351,6 +355,14 @@ export class Meal {
       this.limits.set("kcal", [Math.max(0.0, start * (1 - calorieRange)), start * (1 + calorieRange)]);
       this.defaultKcal = true;
     }
+  }
+
+  /** A copy with its own limits for each ingredient, which can then be changed. */
+  held(): Meal {
+    const copy: Meal = Object.assign(Object.create(Meal.prototype), this);
+    copy.lower = [...this.lower];
+    copy.upper = [...this.upper];
+    return copy;
   }
 
   changeable(i: number): boolean {
@@ -465,6 +477,9 @@ export function pySum(values: Iterable<number>): number {
   return compensation !== 0 && Number.isFinite(compensation) ? sum + compensation : sum;
 }
 
+/** The ingredients that can change. */
+const movable = (meal: Meal): number[] => range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i));
+
 function range(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
 }
@@ -498,21 +513,18 @@ function firstBest(items: readonly number[], score: (item: number) => number, hi
 
 /**
  * Amounts that reach the ratio exactly and meet the limits, changing only the ingredients
- * in `free` (within their amount ranges, with `near`), with the smallest weighted sum of
- * squared changes; null if impossible. weights[i] is [cost of adding, cost of removing]
- * per gram squared.
+ * in `free` (within their amount ranges, with `near`), with the smallest sum of squared
+ * changes; null if impossible.
  */
-export function closestAmounts(meal: Meal, free: ReadonlySet<number>, weights: readonly (readonly [number, number])[],
-                               near = false): number[] | null {
+export function closestAmounts(meal: Meal, free: ReadonlySet<number>, near = false): number[] | null {
   const model = new Model();
   const xs: number[] = [];
   for (let i = 0; i < meal.n; i++) {
     const [lower, upper] = meal.bounds(i, free, near);
     const x = model.addVar(lower, upper);
     if (free.has(i)) {
-      const [add, remove] = weights[i];
-      const up = model.addVar(0.0, INF, { quad: 2 * add });
-      const down = model.addVar(0.0, INF, { quad: 2 * remove });
+      const up = model.addVar(0.0, INF, { quad: 2.0 });
+      const down = model.addVar(0.0, INF, { quad: 2.0 });
       model.addRow(meal.amount[i], meal.amount[i], [[x, 1.0], [up, -1.0], [down, 1.0]]);
     }
     xs.push(x);
@@ -532,13 +544,12 @@ export function squaredChange(meal: Meal, amounts: readonly number[]): number {
 export function fewestChanges(meal: Meal, near = false): number[] | null {
   const must = range(meal.n).filter((i) => meal.mustChange(i));
   const optional = range(meal.n).filter((i) => meal.changeable(i) && !meal.mustChange(i));
-  const neutral = range(meal.n).map(() => LIKE_WEIGHTS.get(0)!);
   for (let size = 0; size <= Math.min(FEWEST_MAX_CHANGES, optional.length); size++) {
     let best: [number, number[]] | null = null;
     for (const subset of combinations(optional, size)) {   // in a fixed order, for ties
       const free = new Set([...must, ...subset]);
       if (free.size === 0) continue;
-      const amounts = closestAmounts(meal, free, neutral, near);
+      const amounts = closestAmounts(meal, free, near);
       if (amounts !== null) {
         const cost = squaredChange(meal, amounts);
         if (best === null || cost < best[0] - SAME_COST * Math.max(1.0, best[0])) {
@@ -552,15 +563,70 @@ export function fewestChanges(meal: Meal, near = false): number[] | null {
 }
 
 /**
+ * The amounts with the most, or the least, of ingredient i that the goals allow. "unbounded"
+ * when there is no most: nothing in the goals limits it (such as water, which has no calories,
+ * or any food when the only calorie limit is an "at least").
+ */
+function furthest(meal: Meal, i: number, aim: Aim): [Status, number[] | null] {
+  const model = new Model();
+  const free = new Set(movable(meal));
+  const cost = aim === "most" ? -1.0 : 1.0;
+  const xs = range(meal.n).map((j) => model.addVar(...meal.bounds(j, free), { cost: j === i ? cost : 0.0 }));
+  for (const [lower, upper, coefficients] of meal.rows(meal.ratio, meal.ratio)) {
+    model.addRow(lower, upper, coefficients.map((c, j) => [xs[j], c] as const));
+  }
+  const [status, values] = model.solve();
+  return [status, status === "optimal" ? xs.map((x) => values![x]) : null];
+}
+
+/**
+ * For a meal with an aim: the amounts with the most or the least of that ingredient, then with
+ * as little change as possible to the others. With `near`, no other ingredient goes below its
+ * amount range (half its amount). The aim stops at a whole step if it can, which leaves the
+ * others room to be rounded. `held` is the meal with these limits, for rounding the amounts
+ * within them.
+ */
+export function aimedAmounts(meal: Meal, near = false): { status: Status; amounts: number[] | null; held: Meal } {
+  const [i, aim] = meal.aim!;
+  const held = meal.held();
+  if (near) {
+    for (let j = 0; j < meal.n; j++) {
+      if (j !== i) held.lower[j] = Math.max(meal.lower[j], Math.min(meal.amount[j] / meal.amountRange!, meal.upper[j]));
+    }
+  }
+  const [status, found] = furthest(held, i, aim);
+  if (found === null) return { status, amounts: null, held };
+  let amounts = found;
+  const best = amounts[i];
+  const step = meal.steps[i];
+  let whole = best;
+  if (step !== null) whole = step * (aim === "most" ? Math.floor(best / step + 1e-6) : Math.ceil(best / step - 1e-6));
+  for (const target of [whole, best]) {
+    if (meal.lower[i] <= target && target <= meal.upper[i]) {
+      held.lower[i] = held.upper[i] = target;
+      const closest = closestAmounts(held, new Set(movable(held)));
+      if (closest !== null) {
+        amounts = closest;   // else the very most, which may leave the others no room at all
+        break;
+      }
+    }
+  }
+  if (step !== null && held.lower[i] !== whole) {
+    [held.lower[i], held.upper[i]] = [meal.lower[i], meal.upper[i]];   // so that it can be rounded
+  }
+  return { status, amounts, held };
+}
+
+/**
  * Amounts on the ingredients' steps near `exact` (the smallest total difference, counted in
- * steps), changing only `movable` (those with a step), with the ratio within the tolerance;
+ * steps), changing only `changing` (those with a step), with the ratio within the tolerance;
  * null if impossible. An ingredient the exact amounts keep isn't rounded away to 0 (with a
  * step of one egg, 28 g of egg is one egg, not none), unless its limits allow no step.
  */
-export function roundToSteps(meal: Meal, exact: readonly number[], movable: ReadonlySet<number>, tolerance: number): number[] | null {
+export function roundToSteps(meal: Meal, exact: readonly number[], changing: ReadonlySet<number>, tolerance: number): number[] | null {
   const model = new Model();
   const steps = new Map<number, number>();
-  for (const i of [...movable].sort((a, b) => a - b)) {
+  for (const i of [...changing].sort((a, b) => a - b)) {
     const step = meal.steps[i];
     if (step === null) continue;
     let lower = Math.ceil(meal.lower[i] / step - 1e-9);
@@ -621,7 +687,7 @@ export function ratioRange(meal: Meal): [number, number] | null {
 /** The lowest (side "max") or highest (side "min") total of `name` at the target ratio. */
 export function bestValue(meal: Meal, name: LimitName, side: Side, skip: readonly [LimitName, Side]): number | null {
   const model = new Model();
-  const free = new Set(range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i)));
+  const free = new Set(movable(meal));
   const sense = side === "max" ? 1.0 : -1.0;
   const xs = range(meal.n).map((i) => model.addVar(...meal.bounds(i, free), { cost: sense * meal.values[name][i] }));
   for (const [lower, upper, coefficients] of meal.rows(meal.ratio, meal.ratio, skip)) {
@@ -693,10 +759,9 @@ function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion
   const stepped = meal.steps.some((step) => step !== null);
   if (stepped) {
     amounts = null;
-    const everything = range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i));
     search: for (tolerance of [meal.tolerance, 2 * meal.tolerance, 4 * meal.tolerance]) {
-      for (const movable of [changed, everything]) {
-        amounts = roundToSteps(meal, exact, new Set(movable), tolerance);
+      for (const changing of [changed, movable(meal)]) {
+        amounts = roundToSteps(meal, exact, new Set(changing), tolerance);
         if (amounts !== null) break search;
       }
     }
@@ -724,7 +789,7 @@ function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion
 /**
  * Suggest amounts that reach the meal's goals. Returns:
  *   status       "ok", "balanced" (already within the tolerance), "unreachable" or "invalid"
- *   suggestions  for "ok": one per strategy, duplicates removed
+ *   suggestions  for "ok": one per strategy, duplicates removed; just the aim's if there is one
  *   problem      for "unreachable" and "invalid": a code and the numbers to explain it
  */
 export function balance(mealData: MealInput): BalanceResult {
@@ -737,6 +802,7 @@ export function balance(mealData: MealInput): BalanceResult {
     }
     throw error;
   }
+  if (meal.aim !== null) return balanceAimed(meal, meal.aim);
   if (meal.meetsGoals(meal.amount, meal.tolerance)) {
     return { status: "balanced", suggestions: [], problem: null };
   }
@@ -750,16 +816,11 @@ export function balance(mealData: MealInput): BalanceResult {
     return null;
   };
 
-  const everything = new Set(range(meal.n).filter((i) => meal.changeable(i) || meal.mustChange(i)));
-  const neutral = range(meal.n).map(() => LIKE_WEIGHTS.get(0)!);
+  const everything = new Set(movable(meal));
   const candidates: [Strategy, number[] | null][] = [
     ["fewest", nearest((near) => fewestChanges(meal, near))],
-    ["spread", nearest((near) => closestAmounts(meal, everything, neutral, near))],
+    ["spread", nearest((near) => closestAmounts(meal, everything, near))],
   ];
-  if (meal.like.some((like) => like !== 0)) {
-    const weights = meal.like.map((like) => LIKE_WEIGHTS.get(like)!);
-    candidates.push(["favorites", nearest((near) => closestAmounts(meal, everything, weights, near))]);
-  }
 
   const suggestions: Suggestion[] = [];
   for (const [strategy, exact] of candidates) {
@@ -774,6 +835,22 @@ export function balance(mealData: MealInput): BalanceResult {
     return { status: "unreachable", suggestions: [], problem: cleanProblem(explain(meal)) as Problem };
   }
   return { status: "ok", suggestions, problem: null };
+}
+
+/** `balance` for a meal with an aim, which is "balanced" when the aim leaves every amount as it is. */
+function balanceAimed(meal: Meal, [i, aim]: [number, Aim]): BalanceResult {
+  for (const near of meal.amountRange !== null ? [true, false] : [false]) {
+    const { status, amounts, held } = aimedAmounts(meal, near);
+    if (status === "unbounded") {
+      return { status: "unreachable", suggestions: [], problem: { code: "no-most", name: meal.names[i] } };
+    }
+    if (amounts !== null) {
+      const found = suggestion(held, aim, amounts);
+      return found.changed.length === 0 ? { status: "balanced", suggestions: [], problem: null }
+        : { status: "ok", suggestions: [found], problem: null };
+    }
+  }
+  return { status: "unreachable", suggestions: [], problem: cleanProblem(explain(meal)) as Problem };
 }
 
 function cleanProblem(problem: Record<string, unknown>): Record<string, unknown> {

@@ -1,9 +1,10 @@
 /**
- * Saved meals, kept on the device: the current meal can be saved by name and opened again
- * later. Saving under a name already used replaces that meal.
+ * Saved meals, kept on the device: the current meal can be saved by name, with its balanced
+ * amounts if it has them, and opened again later. Saving under a name already used replaces
+ * that meal.
  */
 
-import { isMealState, newId, type MealState } from "./meal";
+import { newId, readMeal, type MealState } from "./meal";
 
 export interface SavedMeal {
   id: string;
@@ -16,17 +17,20 @@ const STORAGE_KEY = "keto-balance/saved-meals/v1";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-function isSavedMeal(value: unknown): value is SavedMeal {
+/** A saved meal as an array of one, or an empty one if it can't be read. */
+function readSavedMeal(value: unknown): SavedMeal[] {
   const saved = value as SavedMeal;
-  return typeof saved === "object" && saved !== null && typeof saved.id === "string" && typeof saved.name === "string"
-    && typeof saved.saved === "string" && isMealState(saved.meal);
+  if (typeof saved !== "object" || saved === null || typeof saved.id !== "string" || typeof saved.name !== "string"
+      || typeof saved.saved !== "string") return [];
+  const meal = readMeal(saved.meal);
+  return meal === null ? [] : [{ ...saved, meal }];
 }
 
 /** The saved meals, most recently saved first; any that can't be read are left out. */
 export function loadSavedMeals(storage: Store): SavedMeal[] {
   try {
     const meals: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(meals) ? meals.filter(isSavedMeal).sort((a, b) => b.saved.localeCompare(a.saved)) : [];
+    return Array.isArray(meals) ? meals.flatMap(readSavedMeal).sort((a, b) => b.saved.localeCompare(a.saved)) : [];
   } catch {
     return [];
   }
