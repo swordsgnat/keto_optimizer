@@ -74,7 +74,8 @@ export function MealStats({ label, summary, none = "", goals, live = false }: Pr
       </div>
       <div className="track" aria-hidden="true">
         <div className={`fill status-${status}`} style={{ width: `${Math.min(1, (ratio ?? 0) / (goals.ratio * SCALE)) * 100}%` }} />
-        <div className="goal-mark" style={{ left: `${100 / SCALE}%` }} />
+        {/* Not while there's nothing to compare with the goal: no ingredients, or no balanced amounts. */}
+        {summary !== null && status !== "empty" && <div className="goal-mark" style={{ left: `${100 / SCALE}%` }} />}
       </div>
       <dl>
         {cell("kcal", "Calories")}

@@ -102,6 +102,7 @@ try {
   await b.waitFor("document.querySelector('h1')", "the app");
   await b.shot("01-empty");
   await check("empty meal says to add ingredients", `${text("#side-meal .side-message")}.includes("Add the foods in your meal") && document.querySelector("button.balance").disabled`);
+  await check("no goal is marked on either bar yet", "document.querySelector('.goal-mark') === null");
   await accessible("the empty meal");
 
   await step("camera scanning", async () => {
@@ -282,6 +283,8 @@ try {
   await check("ratio is below the 2:1 goal", `${text("#side-meal .status")} === "Below your goal"`);
   await check("the egg's amount is also in large eggs", `${ingredient("Egg, whole")}.querySelector(".household").textContent === "≈ 2 large"`);
   await check("nothing on the balanced side yet", `!document.querySelector("#side-balanced .line") && ${text("#side-balanced")}.includes("will show here")`);
+  await check("the goal is marked on the meal's bar, not yet on the balanced one's",
+              "document.querySelector('#side-meal .goal-mark') !== null && document.querySelector('#side-balanced .goal-mark') === null");
   await b.shot("05-meal");
   await accessible("the meal");
 
@@ -293,6 +296,7 @@ try {
                 && $all("#side-balanced .name").map((el) => el.textContent).join("|") === $all(".ingredient .name").map((el) => el.textContent).join("|")`);
   await check("the balanced amounts reach 2:1", `${text("#side-balanced .status")} === "On target"
     && /(1\\.9[5-9]|2(\\.0[0-5])?):1$/.test(${text("#side-balanced .ratio")})`);
+  await check("the goal is marked on the balanced bar too", "document.querySelector('#side-balanced .goal-mark') !== null");
   await check("they have household measures", "document.querySelectorAll('#side-balanced .household').length >= 1");
   await check("they can't be edited", "!document.querySelector('#side-balanced input, #side-balanced button')");
   await check("the fewest changes are made: 3 at most, and the rest say so",
