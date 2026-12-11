@@ -109,7 +109,16 @@ export function App() {
       <header className="app-header">
         <h1>{APP_NAME}</h1>
         <div className="header-actions">
-          <button type="button" aria-haspopup="dialog" onClick={() => setSheet("meals")}>
+          {/* Safari doesn't focus a pressed button, and the focus comes back here after opening a meal: else the page
+              would scroll down to the undo message, which takes a lost focus. */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setSheet("meals");
+            }}
+          >
             Meals
           </button>
           <button type="button" aria-haspopup="dialog" onClick={() => setSheet("settings")}>
@@ -190,9 +199,9 @@ export function App() {
         <MealsPanel
           meal={meal}
           onSaved={(saved) => change({ type: "name", name: saved.name })}
-          onOpen={(saved) => {
+          onOpen={(name, opened) => {
             forget();
-            undoable(`Opened "${saved.name}".`, { type: "load", meal: saved.meal });
+            undoable(`Opened "${name}".`, { type: "load", meal: opened });
             setSide("meal");
           }}
           onClose={closeSheet}

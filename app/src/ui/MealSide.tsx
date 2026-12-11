@@ -65,6 +65,15 @@ export function MealSide({ meal, food, undo, addButton, hidden, onChange, onUndo
           <div role="status">
             {undo !== null && <UndoMessage key={undo.id} message={undo.message} onUndo={() => onUndo(undo)} />}
           </div>
+          {meal.credit !== undefined && (
+            <p className="credit muted">
+              From{" "}
+              <a href={meal.credit.link} target="_blank" rel="noreferrer">
+                {meal.credit.recipe}
+              </a>
+              , a recipe by {meal.credit.author} on {meal.credit.site}
+            </p>
+          )}
         </div>
       </div>
       <MealStats label="Your meal's totals" summary={summary} goals={meal.goals} live />

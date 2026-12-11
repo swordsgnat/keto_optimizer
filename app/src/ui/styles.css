@@ -302,6 +302,11 @@ a {
   margin: 0;
 }
 
+.side-foot .credit {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+}
+
 .side-message {
   grid-row: 2 / -1;
   border-top: 1px solid var(--line);
@@ -654,6 +659,64 @@ button.balance[aria-disabled="true"] {
 .saved-meal .actions {
   margin: 0.4rem 0;
   align-items: center;
+}
+
+/* the meals that come with the app: a folder in the Meals sheet */
+
+.meal-bank {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 1rem 0 0;
+  padding: 0 0.8rem;
+}
+
+.meal-bank summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  border-radius: 8px;
+  list-style: none;
+  min-height: 3.2rem;
+  padding: 0.4rem 0;
+}
+
+.meal-bank summary::-webkit-details-marker {
+  display: none;
+}
+
+.meal-bank summary .icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.meal-bank-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.meal-bank summary .muted {
+  white-space: nowrap;
+}
+
+.meal-bank[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+
+.bank-meal {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+
+.bank-meal > span {
+  flex: 1;
+}
+
+.bank-meal .muted {
+  display: block;
 }
 
 /* day plan, in the Meals sheet */

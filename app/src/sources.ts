@@ -148,6 +148,8 @@ export function describeSource(source: Source): { text: string; link: string | n
       return { text: DATASETS[source.dataset], link: FDC_PAGE.replace("{}", String(source.id)) };
     case "label":
       return { text: source.key === null ? "Entered from the label" : "From your package, saved on this device", link: null };
+    case "other":
+      return { text: source.text, link: source.link };
   }
 }
 

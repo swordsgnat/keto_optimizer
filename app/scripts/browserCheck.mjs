@@ -607,6 +607,60 @@ try {
   await b.waitFor(`$all(".saved-meal").length === 2`, "the delete undone");
   await check("undoing the delete puts it back in the day plan", `${text(".day-meal strong")} === "Test dinner"`);
 
+  // The meals that come with the app: a folder in the Meals sheet, with the credit to their author.
+  const openBankMeal = async (name) => {
+    await b.evaluate(`document.querySelector(".meal-bank summary").click(); true`);
+    await b.waitFor("document.querySelector('.bank-meal')", "the folder's meals");
+    if (name === undefined) return;
+    await b.evaluate(`document.querySelector('.bank-meal button[aria-label="Open ${name}"]').click(); true`);
+    await b.waitFor(`!document.querySelector('dialog[open]') && ${text(".credit")} !== ""`, "the meal opened");
+  };
+  await check("the folder of meals is closed at first, with its title", `!document.querySelector(".meal-bank").open
+    && !document.querySelector(".bank-meal") && ${text(".meal-bank-title")} === "Raising Keto Meals, by Laura Trueman"`);
+  await step("the folder of meals", async () => {
+    await openBankMeal();
+    await b.evaluate(`document.querySelector(".meal-bank").scrollIntoView(); true`);
+    await b.shot("17b-raising-keto-meals", { full: false });
+    await accessible("the folder of meals");
+  });
+  await check("the folder credits Laura Trueman, with links to the site and every recipe", `
+    document.querySelector('.meal-bank p a').href === "https://www.raisingketo.com/" && $all(".bank-meal").length === 35
+    && $all(".bank-meal a").every((link) => link.href.startsWith("https://www.raisingketo.com/") && link.target === "_blank")`);
+  await step("opening one of its meals", async () => {
+    await closePopup();
+    await openMeals();
+    await openBankMeal("Chili");
+  });
+  await check("it opens with the recipe's amounts and goal", `$all(".ingredient").length === 9
+    && document.querySelector(".ingredient input").value === "55" && ${text(".balance-summary")}.includes("Goal 2.5:1")`);
+  await check("the meal credits its recipe", `${text(".credit")} === "From Chili, a recipe by Laura Trueman on Raising Keto"
+    && document.querySelector(".credit a").href === "https://www.raisingketo.com/chili/"`);
+  await check("opening a meal shows it from the top", "scrollY === 0");
+  await b.shot("17c-raising-keto-meal");
+  await accessible("a meal from the folder");
+  await step("balancing it", async () => {
+    await b.evaluate(`$click("button.balance", "Balance")`);
+    await b.waitFor(answered, "Balance's answer", 30000);
+  });
+  await check("Balance brings it to its recipe's ratio", `${text("#side-balanced .ratio")}.includes("2.5")
+    && ${text("#side-balanced .status")}.includes("On target")`);
+  await b.shot("17d-raising-keto-balanced");
+  await step("saving it", async () => {
+    await openMeals();
+    if (await b.evaluate(`document.querySelector("#meal-name").value`) !== "Chili") throw new Error("its name isn't offered");
+    await b.evaluate(`$click(".meals button[type=submit]")`);
+    await b.waitFor(`$all(".saved-meal").length === 3`, "the meal saved");
+  });
+  await check("the saved meal keeps the credit", `${text(".saved-meal")}.includes("recipe by Laura Trueman")`);
+  await step("back to the meal before", async () => {
+    await b.evaluate(`document.querySelector('.saved-meal button[aria-label="Delete Chili"]').click(); true`);
+    await b.waitFor(`$all(".saved-meal").length === 2`, "the meal deleted");
+    await b.evaluate(`document.querySelector('.saved-meal button').click(); true`);
+    await b.waitFor("!document.querySelector('dialog[open]') && $all('.ingredient').length === 6", "a saved meal opened");
+    await openMeals();
+  });
+  await check("a meal without a recipe has no credit", "!document.querySelector('.credit')");
+
   // Keyboard use, with keys pressed as on a keyboard: when what had the focus closes or goes
   // away, the focus goes on to the next step, not back to the top of the page.
   const focusOn = (element) => `document.activeElement === ${element}`;

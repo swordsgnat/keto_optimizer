@@ -39,7 +39,9 @@ export type Source =
     }
   | { kind: "off"; key: string; url: string; lastEdited: string | null }
   | { kind: "generic"; id: number; dataset: "sr" | "foundation" | "fndds" }
-  | { kind: "label"; key: string | null };
+  | { kind: "label"; key: string | null }
+  /** A food of the meals that come with the app (mealBank.ts) that isn't USDA's own: where its values are from. */
+  | { kind: "other"; text: string; link: string | null };
 
 export interface Ingredient {
   id: string;
@@ -97,12 +99,22 @@ export interface BalancedMeal {
   kitchenMeasures: boolean;
 }
 
+/** Whose recipe the meal was opened from (mealBank.ts), to credit it wherever the meal goes. */
+export interface Credit {
+  recipe: string;
+  author: string;
+  site: string;
+  /** The recipe's page. */
+  link: string;
+}
+
 export interface MealState {
   ingredients: Ingredient[];
   goals: Goals;
   balanced?: BalancedMeal;
   /** The saved meal this one was opened from (saving it again updates that one). */
   name?: string;
+  credit?: Credit;
 }
 
 /** The goal a new meal starts with; general keto, which the user can change in Balance's options. */
@@ -143,8 +155,11 @@ export function mealReducer(meal: MealState, action: MealAction): MealState {
   switch (action.type) {
     case "add":
       return { ...meal, ingredients: [...meal.ingredients, action.ingredient] };
-    case "remove":
-      return { ...meal, ingredients: meal.ingredients.filter((item) => item.id !== action.id) };
+    case "remove": {
+      const ingredients = meal.ingredients.filter((item) => item.id !== action.id);
+      const { credit: _, ...rest } = meal;
+      return ingredients.length === 0 ? { ...rest, ingredients } : { ...meal, ingredients };   // nothing of the recipe is left
+    }
     case "update": {
       const ingredients = meal.ingredients.map((item) => (item.id === action.id ? { ...item, ...action.changes } : item));
       const aimed = action.changes.option !== undefined && isAim(action.changes.option);
@@ -325,6 +340,13 @@ function isGoals(value: unknown): value is Goals {
     && typeof goals.netCarbs === "boolean" && (goals.limits === undefined || isLimits(goals.limits));
 }
 
+const isCredit = (value: unknown): value is Credit => {
+  const credit = value as Credit;
+  return typeof credit === "object" && credit !== null
+    && [credit.recipe, credit.author, credit.site, credit.link].every((text) => typeof text === "string")
+    && credit.link.startsWith("https://");
+};
+
 /** The balanced side of a meal kept on the device; undefined if there's none, or it can't be read. */
 function readBalanced(value: unknown): BalancedMeal | undefined {
   const balanced = value as BalancedMeal;
@@ -345,7 +367,7 @@ export function readMeal(value: unknown): MealState | null {
   if (meal.name !== undefined && typeof meal.name !== "string") return null;
   const ingredients = readIngredients(meal.ingredients);
   if (ingredients === null) return null;
-  const { balanced: kept, ...rest } = meal;
+  const { balanced: kept, credit, ...rest } = meal;
   const balanced = readBalanced(kept);
-  return { ...rest, ingredients, ...(balanced !== undefined ? { balanced } : {}) };
+  return { ...rest, ingredients, ...(isCredit(credit) ? { credit } : {}), ...(balanced !== undefined ? { balanced } : {}) };
 }

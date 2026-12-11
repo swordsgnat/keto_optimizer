@@ -25,6 +25,7 @@ Keto Balance is a web app in TypeScript, with React, built with Vite. It runs en
 | `app/sw/sw.js` | The service worker, which keeps the app on the device so that it can be installed and used offline. |
 | `app/scripts/serviceWorkerPlugin.ts` | The build step that fills the service worker in with the app's files and version. |
 | `app/scripts/licensesPlugin.ts` | The build step that makes the app's "Open-source licenses" page, `licenses.html`. |
+| `app/scripts/makeRaisingKeto.mjs` | Makes `app/src/raisingKeto.json`, the [meals that come with the app](#the-meals-that-come-with-the-app). |
 | `app/vite.config.ts` | The build's settings: those two steps, and the script that sets the page's colors before it's drawn (`theme.ts`). |
 | `app/licenses/` | Licenses of code compiled into the app's WebAssembly files, which their packages don't include, for that page. |
 | `app/scripts/browserCheck.mjs`, `offlineCheck.mjs`, `cdp.mjs` | End-to-end checks of the built app in headless Edge. |
@@ -119,7 +120,7 @@ The publishing workflow runs the first three each time it publishes the app.
 
 The last two drive headless Microsoft Edge, where Windows installs it, through its DevTools protocol (`cdp.mjs`, which needs no extra packages). On other systems, or to use Chrome, add `--browser <path to the browser>`. They need the food data and the built app, print PASS or FAIL for each step, and save screenshots in the folder given.
 
-- **browserCheck.mjs** goes through the main uses: barcodes from a fake camera, typed, and with digits missing; Open Food Facts for barcodes USDA doesn't have, and to compare; food search; label entry; Balance, its options and its explanations; what Balance may do with each ingredient; balanced amounts that are out of date; saved meals and the day plan; keeping the meal on the device; the computer's screen, with both sides, after the phone's; and the colors. It answers Open Food Facts requests itself, so nothing is sent (`--off` adds one real lookup). Each main screen is checked with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 A and AA and axe's best practices, in dark colors and then light ones (what axe found goes to `accessibility.json`), and at the end it presses keys to check where the focus goes when what had it closes or goes away, then opens the open-source licenses page. It uses products from the [kitchen check](#findings-about-the-food-data), which must be in the built data.
+- **browserCheck.mjs** goes through the main uses: barcodes from a fake camera, typed, and with digits missing; Open Food Facts for barcodes USDA doesn't have, and to compare; food search; label entry; Balance, its options and its explanations; what Balance may do with each ingredient; balanced amounts that are out of date; saved meals, the meals that come with the app, and the day plan; keeping the meal on the device; the computer's screen, with both sides, after the phone's; and the colors. It answers Open Food Facts requests itself, so nothing is sent (`--off` adds one real lookup). Each main screen is checked with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 A and AA and axe's best practices, in dark colors and then light ones (what axe found goes to `accessibility.json`), and at the end it presses keys to check where the focus goes when what had it closes or goes away, then opens the open-source licenses page. It uses products from the [kitchen check](#findings-about-the-food-data), which must be in the built data.
 - **offlineCheck.mjs** serves `app/dist` itself, on port 4180. It checks that the browser can install the app, uses it once, then serves two new versions of the service worker to check that the app switches to them. Then it turns the network off and checks that the app still opens and works. Last, it downloads all products, and checks that a barcode never looked up is found offline, and that the open-source licenses page opens offline.
 
 Automated checks find only some accessibility problems: testing with screen readers (NVDA, VoiceOver) and with people is still to do.
@@ -148,6 +149,7 @@ Each file starts with a comment that says what it's for. The logic is in plain T
 | `preciseMatch.ts` | Lab-measured values for zeros on a label. |
 | `household.ts` | Household measures ("≈ 3 tbsp", "≈ 2 large"), and the kitchen measures Balance can round to. |
 | `savedMeals.ts`, `dayPlan.ts` | Saved meals, and the day plan. |
+| `mealBank.ts` | The meals that come with the app. |
 | `settings.ts` | Settings for the device rather than for one meal. |
 | `theme.ts` | The page's colors: dark, light, or the device's. |
 | `offlineProducts.ts` | Downloads every product, for looking barcodes up offline. |
@@ -167,9 +169,21 @@ Each side's totals are in `MealStats.tsx`. The balanced side keeps a copy of the
 
 On a wide screen, both sides are in one CSS grid and share its rows (subgrid), so each ingredient lines up with its balanced amount, and the middle stays in view beside a long meal. Below 56rem (`useNarrow`), one side shows at a time, and the bar at the top switches between them; running Balance shows the balanced side.
 
-What opens over the screen is in `dialogs.tsx`: sheets (`AddIngredient.tsx`, `MealsPanel.tsx` with `DayPlan.tsx`, and `SettingsPanel.tsx` with `OfflineProducts.tsx`), and the popups of the "⋯" buttons (`BalanceOptions.tsx`, and `IngredientOptions.tsx` with `PreciseMatch.tsx`), which open beside their button on a wide screen and from the bottom of a narrow one. The smaller shared parts are `Choices.tsx`, `NumberField.tsx`, `Undo.tsx` and `icons.tsx`; `hooks.ts` has the shared hooks, including the one that runs Balance.
+What opens over the screen is in `dialogs.tsx`: sheets (`AddIngredient.tsx`, `MealsPanel.tsx` with `MealBank.tsx` and `DayPlan.tsx`, and `SettingsPanel.tsx` with `OfflineProducts.tsx`), and the popups of the "⋯" buttons (`BalanceOptions.tsx`, and `IngredientOptions.tsx` with `PreciseMatch.tsx`), which open beside their button on a wide screen and from the bottom of a narrow one. The smaller shared parts are `Choices.tsx`, `NumberField.tsx`, `Undo.tsx` and `icons.tsx`; `hooks.ts` has the shared hooks, including the one that runs Balance.
 
 The app is dark unless another choice is made in Settings. `data-theme` on the page's `html` element picks the colors in `styles.css`; a short script in the page's head sets it before anything is drawn.
+
+### The meals that come with the app
+
+The Meals sheet has a folder of 35 meals, "Raising Keto Meals, by Laura Trueman", from the recipes on her site, [Raising Keto](https://www.raisingketo.com/). The app has only each recipe's name, ingredients, amounts and ratio, and links to its page: the instructions, text and photos are Laura Trueman's, and aren't copied. The meals aren't covered by the app's MIT license. An opened meal keeps its credit and link (`MealState.credit`), also when it's changed or saved.
+
+They're listed in `app/scripts/makeRaisingKeto.mjs`, which writes `app/src/raisingKeto.json` with each food's values. To change them, or to use newer food data, build the food data, run `node scripts/makeRaisingKeto.mjs` in `app/`, and commit both files. It prints each meal's ratio next to its recipe's:
+
+- The values are USDA's, or for the six products USDA doesn't have, the maker's or a food list's, with a link. Most meals come out within 0.3 of their recipe's ratio. The cupcakes come out furthest from it, at 2.2:1 for a recipe of 3:1.
+- Foods made in a batch first, such as flax bread, are one ingredient, with the values of the batch's ingredients added up. They're per gram of the batch before baking, as the recipes don't give the baked weight.
+- Where a recipe leaves the fruit or vegetable open, or has two versions, the script has one.
+
+The tests check that Balance can bring every meal to its recipe's ratio.
 
 ### What's kept on the device
 

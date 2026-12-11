@@ -1,4 +1,7 @@
-/** The Meals sheet: saving the meal by name, the saved meals, and the day plan (DayPlan.tsx). */
+/**
+ * The Meals sheet: saving the meal by name, the saved meals, the folder of meals that come with
+ * the app (MealBank.tsx), and the day plan (DayPlan.tsx).
+ */
 
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -8,12 +11,13 @@ import type { MealState } from "../meal";
 import { deleteSavedMeal, loadSavedMeals, restoreSavedMeal, saveMealAs, type SavedMeal } from "../savedMeals";
 import { DayPlanSection } from "./DayPlan";
 import { Sheet } from "./dialogs";
+import { MealBankFolder } from "./MealBank";
 import { UndoMessage } from "./Undo";
 
 interface Props {
   meal: MealState;
   onSaved: (saved: SavedMeal) => void;
-  onOpen: (saved: SavedMeal) => void;
+  onOpen: (name: string, meal: MealState) => void;
   onClose: () => void;
 }
 
@@ -23,23 +27,34 @@ function goalText(meal: MealState): string {
   return `goal ${formatRatio(meal.goals.ratio)}, ${balanced ? "balanced" : "not balanced"}`;
 }
 
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
+/**
+ * The name to offer for saving the meal: the one it was opened with, or its recipe's, unless
+ * that would replace a saved meal of the user's own.
+ */
+function nameFor({ name, credit }: MealState, meals: readonly SavedMeal[]): string {
+  if (name !== undefined) return name;
+  return credit === undefined || meals.some((saved) => sameName(saved.name, credit.recipe)) ? "" : credit.recipe;
+}
+
 /**
  * Save the current meal by name, with its balanced amounts, open or delete saved meals, and plan
  * a day with them (all kept on the device).
  */
 export function MealsPanel({ meal, onSaved, onOpen, onClose }: Props) {
-  const [name, setName] = useState(meal.name ?? "");
   const [changes, setChanges] = useState(0);
+  const meals = useMemo(() => loadSavedMeals(localStorage), [changes]);
+  const [name, setName] = useState(() => nameFor(meal, meals));
   const [message, setMessage] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<SavedMeal | null>(null);
   const list = useRef<HTMLUListElement>(null);
-  const meals = useMemo(() => loadSavedMeals(localStorage), [changes]);
   const empty = meal.ingredients.length === 0;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
     if (name.trim() === "" || empty) return;
-    const replacing = meals.some((saved) => saved.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+    const replacing = meals.some((saved) => sameName(saved.name, name));
     const saved = saveMealAs(localStorage, name, meal);
     if (saved === null) {
       setMessage("The meal couldn't be saved: the browser's storage is full or turned off.");
@@ -98,6 +113,7 @@ export function MealsPanel({ meal, onSaved, onOpen, onClose }: Props) {
                   {" "}
                   · {saved.meal.ingredients.length} {saved.meal.ingredients.length === 1 ? "ingredient" : "ingredients"} ·{" "}
                   {goalText(saved.meal)} · saved {formatDate(saved.saved)}
+                  {saved.meal.credit !== undefined && ` · recipe by ${saved.meal.credit.author}`}
                 </span>
               </div>
               <div className="actions">
@@ -105,7 +121,7 @@ export function MealsPanel({ meal, onSaved, onOpen, onClose }: Props) {
                   type="button"
                   className="secondary"
                   onClick={() => {
-                    onOpen(saved);
+                    onOpen(saved.name, saved.meal);
                     close();
                   }}
                 >
@@ -128,11 +144,17 @@ export function MealsPanel({ meal, onSaved, onOpen, onClose }: Props) {
           ))}
         </ul>
       )}
+      <MealBankFolder
+        onOpen={(name, bankMeal) => {
+          onOpen(name, bankMeal);
+          close();
+        }}
+      />
       {meals.length > 0 && <DayPlanSection meals={meals} />}
     </>
   );
   return (
-    <Sheet title="Saved meals" className="meals" onClose={onClose}>
+    <Sheet title="Meals" className="meals" onClose={onClose}>
       {contents}
     </Sheet>
   );

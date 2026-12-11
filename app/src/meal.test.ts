@@ -35,6 +35,15 @@ describe("mealReducer", () => {
     expect(EMPTY_MEAL.ingredients).toEqual([]);   // never changed in place
   });
 
+  test("a recipe's credit stays while anything of the meal does", () => {
+    const credit = { recipe: "Soup", author: "A Cook", site: "Soups", link: "https://example.com/soup" };
+    let state = mealReducer({ ...meal(BUTTER, CHICKEN), credit }, { type: "add", ingredient: SPINACH });
+    state = mealReducer(state, { type: "remove", id: BUTTER.id });
+    state = mealReducer(state, { type: "remove", id: CHICKEN.id });
+    expect(state.credit).toBe(credit);
+    expect(mealReducer(state, { type: "remove", id: SPINACH.id })).toEqual(meal());
+  });
+
   test("only one ingredient at a time is the most or the least", () => {
     let state = mealReducer(meal(BUTTER, CHICKEN, SPINACH), { type: "update", id: BUTTER.id, changes: { option: "fixed" } });
     state = mealReducer(state, { type: "update", id: CHICKEN.id, changes: { option: "most" } });

@@ -8,6 +8,7 @@ const ICONS = {
   plus: ["M12 5v14M5 12h14", 2.4],
   unfold: ["M6 9l6 6 6-6", 2.2],
   trash: ["M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2", 1.9],
+  folder: ["M4 6a1 1 0 0 1 1-1h4.5l2 2.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z", 1.9],
   limits: ["M4 6v12M20 6v12M8 12h8", 2.4],
   // what Balance may do with an ingredient (meal.ts's options)
   free: ["M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4", 2.2],

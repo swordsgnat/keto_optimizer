@@ -54,6 +54,8 @@ On a phone, the two sides take turns on the screen: tap **Your meal** or **Balan
 
 <img src="docs/images/phone-meal.png" width="300" alt="Keto Balance on a phone, showing Your meal: eggs, cheddar, spinach and butter, each with a box for its amount, three dots and a trash can"> <img src="docs/images/phone-balanced.png" width="300" alt="The same meal's Balanced side: 33 g of butter, 23 g more than before, and the rest unchanged, at 1.99:1, on target">
 
+Not sure what to make? Tap **Meals** and open **Raising Keto Meals, by Laura Trueman**: 35 meals ready to open and adjust, from the recipes on her site, [Raising Keto](https://www.raisingketo.com/).
+
 The **[user guide](USER_GUIDE.md)** explains everything step by step, including saving meals, planning a day, cooking without a kitchen scale, and using it without internet.
 
 ## Common questions
@@ -81,5 +83,7 @@ Reload the page: your meal is kept. You can also [report a problem](https://gith
 Keto Balance is written and owned by **Tanner Lindsay and Nathaniel Cope**. The code is free to use and share under the [MIT License](LICENSE). It's built with other open-source software, listed with its licenses under **Open-source licenses** at the bottom of the app.
 
 Food values come from [USDA FoodData Central](https://fdc.nal.usda.gov/) (public domain) and [Open Food Facts](https://world.openfoodfacts.org/) (Open Database License).
+
+The **Raising Keto Meals** in the app are from recipes by **Laura Trueman**, on [Raising Keto](https://www.raisingketo.com/), where you'll find the instructions for each. They're not covered by Keto Balance's license.
 
 For programmers: [DEVELOPING.md](DEVELOPING.md) explains how the app is built, tested and published.

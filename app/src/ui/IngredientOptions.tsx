@@ -115,7 +115,7 @@ export function IngredientOptions({ item, netCarbs, food, onChange, onUndoableCh
           <>
             {" · "}
             <a href={source.link} target="_blank" rel="noreferrer">
-              see the record
+              {item.source.kind === "other" ? "see the page" : "see the record"}
             </a>
           </>
         )}
