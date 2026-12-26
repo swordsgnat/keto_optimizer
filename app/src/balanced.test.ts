@@ -59,6 +59,7 @@ describe("whether it's out of date", () => {
 
   test("after a change to the settings, which a saved meal doesn't count", () => {
     expect(isCurrent(balanced, MEAL, settings({ method: "spread" }))).toBe(false);
+    expect(isCurrent(balanced, MEAL, settings({ method: "proportional" }))).toBe(false);
     expect(isCurrent(balanced, MEAL, settings({ kitchenMeasures: true }))).toBe(false);
     expect(isCurrent(balanced, MEAL, settings({ theme: "light" }))).toBe(true);
     expect(isCurrent(balanced, MEAL)).toBe(true);
@@ -66,7 +67,9 @@ describe("whether it's out of date", () => {
 
   test("the method doesn't count when an ingredient is the most or the least", () => {
     const most = change(MEAL, { option: "most" });
-    expect(balanceKey(most, settings({}))).toBe(balanceKey(most, settings({ method: "spread" })));
+    for (const method of ["spread", "proportional"] as const) {
+      expect(balanceKey(most, settings({}))).toBe(balanceKey(most, settings({ method })));
+    }
   });
 });
 

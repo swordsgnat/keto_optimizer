@@ -62,6 +62,12 @@ export function BalanceOptions({ meal, settings, onGoals, onSettings }: Props) {
           Not used for now: {aimed.name} is set to {OPTION_TEXT[aimed.option].title}, which decides how the meal changes.
         </p>
       )}
+      {aimed === undefined && settings.method === "proportional" && (
+        <p className="muted">
+          To make more or less of a recipe, set "at least" or "at most" for one of its ingredients, or for its calories
+          under Meal limits.
+        </p>
+      )}
       <Choices title="Round to" className="two">
         <Choice on={!settings.kitchenMeasures} onPick={() => onSettings({ kitchenMeasures: false })}>Whole grams</Choice>
         <Choice on={settings.kitchenMeasures} onPick={() => onSettings({ kitchenMeasures: true })}>Kitchen measures</Choice>
@@ -71,6 +77,7 @@ export function BalanceOptions({ meal, settings, onGoals, onSettings }: Props) {
           ? "For cooking without a scale: ¼ tsp, ½ tbsp or ¼ cup, by the amount, and whole eggs, slices and other pieces "
             + "(halves of big ones, such as a steak). Foods without such measures are still rounded to whole grams."
           : "For a kitchen scale. Liquids are rounded to whole ml."}
+        {aimed === undefined && settings.method === "proportional" && " To keep proportions, amounts under 10 g are rounded to 0.1 g."}
       </p>
       <Choices title="Count carbs as" className="two">
         <Choice on={goals.netCarbs} onPick={() => onGoals({ netCarbs: true })}>Net carbs</Choice>

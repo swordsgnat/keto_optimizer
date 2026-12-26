@@ -1891,6 +1891,995 @@
    }
   },
   {
+   "name": "bread to 2.5:1, in proportion",
+   "about": "As a recipe: every lean ingredient by the same factor, and every fatty one, at the same calories. The 4 g of baking powder is rounded to a tenth of a gram.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31
+     }
+    ],
+    "goals": {
+     "ratio": 2.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       30.0,
+       35.0,
+       3.5,
+       74.0,
+       41.0
+      ],
+      "exact": [
+       30.313594,
+       34.644107,
+       3.464411,
+       73.618728,
+       41.076286
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.496436,
+      "totals": {
+       "kcal": 761.945,
+       "fat": 70.1184,
+       "protein": 23.9375,
+       "carbs": 4.1499
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "twice the bread, in proportion",
+   "about": "Limits on the calories make more of it.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31
+     }
+    ],
+    "goals": {
+     "ratio": 2.5,
+     "limits": {
+      "kcal": [
+       1600,
+       null
+      ]
+     }
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       64.0,
+       73.0,
+       7.3,
+       155.0,
+       86.0
+      ],
+      "exact": [
+       63.663959,
+       72.75881,
+       7.275881,
+       154.612471,
+       86.267534
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.492438,
+      "totals": {
+       "kcal": 1601.879,
+       "fat": 147.4205,
+       "protein": 50.388,
+       "carbs": 8.7591
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "bread with 200 g of eggs, in proportion",
+   "about": "A limit that rules out an ingredient's amount scales the rest with it, past the meal's calorie range.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85,
+      "min": 200
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31
+     }
+    ],
+    "goals": {
+     "ratio": 2.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       82.0,
+       94.0,
+       9.4,
+       200.0,
+       112.0
+      ],
+      "exact": [
+       82.352941,
+       94.117647,
+       9.411765,
+       200.0,
+       111.591948
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.50596,
+      "totals": {
+       "kcal": 2069.942,
+       "fat": 190.684,
+       "protein": 64.838,
+       "carbs": 11.2542
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "bread with whole eggs, in proportion",
+   "about": "Ingredients with their own step keep it.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85,
+      "step": 50
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31,
+      "step": 7.1
+     }
+    ],
+    "goals": {
+     "ratio": 2.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       21.0,
+       24.0,
+       2.4,
+       50.0,
+       28.4
+      ],
+      "exact": [
+       30.313594,
+       34.644107,
+       3.464411,
+       73.618728,
+       41.076286
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.510039,
+      "totals": {
+       "kcal": 525.94,
+       "fat": 48.4574,
+       "protein": 16.4354,
+       "carbs": 2.87
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dinner to 1.5:1 in proportion, chicken locked",
+   "about": "With 100 g of chicken, the rest goes around it; the oil stays at 0, as the butter and cream are enough.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Chicken",
+      "per100": {
+       "fat": 3.57,
+       "protein": 31,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 165
+      },
+      "amount": 100,
+      "locked": true
+     },
+     {
+      "name": "Broccoli",
+      "per100": {
+       "fat": 0.37,
+       "protein": 2.82,
+       "carbs": 6.64,
+       "fiber": 2.6,
+       "kcal": 34
+      },
+      "amount": 100
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 10
+     },
+     {
+      "name": "Cream",
+      "per100": {
+       "fat": 36.1,
+       "protein": 2.84,
+       "carbs": 2.84,
+       "fiber": 0,
+       "kcal": 340
+      },
+      "amount": 50
+     },
+     {
+      "name": "Olive oil",
+      "per100": {
+       "fat": 100,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 884
+      },
+      "amount": 0
+     }
+    ],
+    "goals": {
+     "ratio": 1.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       100.0,
+       65.0,
+       50.0,
+       33.0,
+       0.0
+      ],
+      "exact": [
+       100.0,
+       65.018451,
+       50.685127,
+       32.509225,
+       0.0
+      ],
+      "changed": [
+       1,
+       2,
+       3
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 1.489174,
+      "totals": {
+       "kcal": 657.8,
+       "fat": 56.2735,
+       "protein": 34.1952,
+       "carbs": 3.5932
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "eggs with butter to add, in proportion",
+   "about": "Butter at 0 g has no proportion to keep, and is added as the goal needs it.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 100
+     },
+     {
+      "name": "Spinach",
+      "per100": {
+       "fat": 0.39,
+       "protein": 2.86,
+       "carbs": 3.63,
+       "fiber": 2.2,
+       "kcal": 23
+      },
+      "amount": 50
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 0
+     }
+    ],
+    "goals": {
+     "ratio": 2
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       45.0,
+       22.0,
+       12.0
+      ],
+      "exact": [
+       44.594321,
+       22.29716,
+       11.938881
+      ],
+      "changed": [
+       0,
+       1,
+       2
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.000468,
+      "totals": {
+       "kcal": 155.45,
+       "fat": 14.0973,
+       "protein": 6.4012,
+       "carbs": 0.6458
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dough with water and salt, in proportion",
+   "about": "They don't move the ratio, so they go with the flours and eggs.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31
+     },
+     {
+      "name": "Water",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 0
+      },
+      "amount": 60
+     },
+     {
+      "name": "Salt",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 0
+      },
+      "amount": 1.5
+     }
+    ],
+    "goals": {
+     "ratio": 2.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       30.0,
+       35.0,
+       3.5,
+       74.0,
+       41.0,
+       52.0,
+       1.3
+      ],
+      "exact": [
+       30.313594,
+       34.644107,
+       3.464411,
+       73.618728,
+       41.076286,
+       51.966161,
+       1.299154
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.496436,
+      "totals": {
+       "kcal": 761.945,
+       "fat": 70.1184,
+       "protein": 23.9375,
+       "carbs": 4.1499
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "dough with at most 40 g of water, in proportion",
+   "about": "A limit on the water makes less of it all.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Almond flour",
+      "per100": {
+       "fat": 50.2,
+       "protein": 26.2,
+       "carbs": 16.2,
+       "fiber": 9.3,
+       "kcal": 578
+      },
+      "amount": 35
+     },
+     {
+      "name": "Flaxseed",
+      "per100": {
+       "fat": 42.2,
+       "protein": 18.3,
+       "carbs": 28.9,
+       "fiber": 27.3,
+       "kcal": 534
+      },
+      "amount": 40
+     },
+     {
+      "name": "Baking powder",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 27.7,
+       "fiber": 0.2,
+       "kcal": 53
+      },
+      "amount": 4
+     },
+     {
+      "name": "Eggs",
+      "per100": {
+       "fat": 9.51,
+       "protein": 12.6,
+       "carbs": 0.72,
+       "fiber": 0,
+       "kcal": 143
+      },
+      "amount": 85
+     },
+     {
+      "name": "Butter",
+      "per100": {
+       "fat": 81.1,
+       "protein": 0.85,
+       "carbs": 0.06,
+       "fiber": 0,
+       "kcal": 717
+      },
+      "amount": 31
+     },
+     {
+      "name": "Water",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 0,
+       "fiber": 0,
+       "kcal": 0
+      },
+      "amount": 60,
+      "max": 40
+     }
+    ],
+    "goals": {
+     "ratio": 2.5
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       23.0,
+       27.0,
+       2.7,
+       57.0,
+       32.0,
+       40.0
+      ],
+      "exact": [
+       23.333333,
+       26.666667,
+       2.666667,
+       56.666667,
+       31.617719,
+       40.0
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 2.513069,
+      "totals": {
+       "kcal": 589.501,
+       "fat": 54.3127,
+       "protein": 18.421,
+       "carbs": 3.1911
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
+   "name": "snack with jam to add, in proportion",
+   "about": "Already near 1:1, but without the jam it needs: everything else by the same factor. HiGHS goes in circles on this one, so it takes Balance's iteration limit.",
+   "meal": {
+    "ingredients": [
+     {
+      "name": "Pomegranate juice",
+      "per100": {
+       "fat": 0.14,
+       "protein": 0.08,
+       "carbs": 6.56,
+       "fiber": 0,
+       "kcal": 27
+      },
+      "amount": 293,
+      "step": 2.5
+     },
+     {
+      "name": "Jam",
+      "per100": {
+       "fat": 0.3,
+       "protein": 0.3,
+       "carbs": 53.4,
+       "fiber": 2.5,
+       "kcal": 132
+      },
+      "amount": 0,
+      "min": 23
+     },
+     {
+      "name": "Pumpkin cookies",
+      "per100": {
+       "fat": 18.1,
+       "protein": 6.2,
+       "carbs": 68.7,
+       "fiber": 2.8,
+       "kcal": 450
+      },
+      "amount": 78.5
+     },
+     {
+      "name": "Salad dressing",
+      "per100": {
+       "fat": 47.7,
+       "protein": 0.1,
+       "carbs": 15.8,
+       "fiber": 0,
+       "kcal": 482
+      },
+      "amount": 255.2
+     },
+     {
+      "name": "Flavored water",
+      "per100": {
+       "fat": 0,
+       "protein": 0,
+       "carbs": 4.5,
+       "fiber": 0,
+       "kcal": 18
+      },
+      "amount": 156
+     }
+    ],
+    "goals": {
+     "ratio": 1,
+     "netCarbs": false
+    },
+    "step": 1,
+    "method": "proportional"
+   },
+   "expected": {
+    "status": "ok",
+    "suggestions": [
+     {
+      "strategy": "proportional",
+      "amounts": [
+       342.5,
+       23.0,
+       92.0,
+       298.0,
+       182.0
+      ],
+      "exact": [
+       342.706702,
+       23.0,
+       91.817325,
+       298.494029,
+       182.465002
+      ],
+      "changed": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ],
+      "rounded": true,
+      "tolerance": 0.05,
+      "ratio": 0.998581,
+      "totals": {
+       "kcal": 2005.955,
+       "fat": 159.3465,
+       "protein": 6.345,
+       "carbs": 153.228
+      }
+     }
+    ],
+    "problem": null
+   }
+  },
+  {
    "name": "already balanced",
    "about": "Within the tolerance already: nothing to suggest.",
    "meal": {

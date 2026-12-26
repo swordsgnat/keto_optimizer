@@ -204,10 +204,19 @@ The only requests to another site go to Open Food Facts, with a barcode: when US
 
 `ketoBalance.ts` takes a meal (each ingredient's values per 100 g, its amount and options, and the meal's goals) and suggests new amounts that reach the target ratio, fat : (protein + carbs) by weight, while changing the meal as little as possible. "As little as possible" is the smallest sum of squared changes in grams. That spreads the change over the ingredients according to how much each one moves the ratio; a plain sum of changes would move only the single most effective ingredient, often taking out all of the meal's protein. The problems are solved with [HiGHS](https://highs.dev/), compiled to WebAssembly (the `highs` npm package).
 
-It works out two suggestions, and the app shows the one chosen in Balance's options (or the other, when it's the only one):
+It usually works out two suggestions, and the app shows the one chosen in Balance's options (or the other, when it's the only one):
 
 - **Fewest changes** (`fewest`): as few ingredients as possible change (up to three).
 - **Spread it out** (`spread`): every ingredient that isn't fixed may change.
+
+The third choice, **Keep proportions** (`method: "proportional"` in the input), treats the meal as a recipe, and is then the only suggestion. An ingredient's factor is its new amount over its current one, and `proportionalAmounts` finds the factors in steps:
+
+1. The largest factor over the smallest is made as small as the goal allows, with a linear program. The leaner foods then usually share one factor and the fattier ones another. (A plain sum of squared relative changes would move every food by a different factor.)
+2. Within that, the factors are brought as close together as possible, with a quadratic program. HiGHS sometimes goes in circles on these when only one solution is left, so quadratic programs have an iteration limit; the first step's factors are used then.
+3. Ingredients without fat, protein or carbs don't move the ratio, so they take the factor that most of the others have: a dough's water goes with its flour.
+4. The size is the one that keeps the calories closest to what they were, within the limits. An ingredient's "at least" or "at most" that rules out its current amount asks for another size, so the calorie range described below doesn't hold then. Nor does the range for each amount.
+
+Rounding counts each step against the size of the amount, so that small amounts stay in proportion, and ingredients under 10 g are rounded to 0.1 g. With coarse steps such as whole eggs, it may also make a little more or less of the whole recipe. When the goal can't be reached without leaving an ingredient out, the changes are spread out instead, and the app says so.
 
 What the user chooses for an ingredient becomes part of the input: "Fix" locks it, "Only increase" and "Only decrease" make its amount a limit, and "Maximize" or "Minimize" give it an **aim** (`most` or `least`). Only one ingredient can have an aim, and it's then the only suggestion. The most (or least) of that ingredient the goals allow is found first, as a linear program; then the other amounts are changed as little as possible, as above. None of the others goes below half its amount, so that the rest of the meal isn't traded away for the aim, unless the goals can't be reached that way. When nothing limits the most of an ingredient (water, say, has no calories), Balance asks for a limit.
 

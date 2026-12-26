@@ -1,13 +1,13 @@
 /**
  * The right side: the amounts Balance found, in the same order as the meal, with how much each
- * changed, and their totals underneath; or why the meal can't reach its goal and what would help.
+ * changed (as "×0.87" when Balance kept the proportions), and their totals underneath; or why the meal can't reach its goal and what would help.
  * Nothing here can be changed. When the meal is changed, it stays, marked out of date.
  */
 
 import type { CSSProperties } from "react";
 import { summarizeBalanced } from "../balanced";
 import { balancedNotes, type Explanation } from "../explain";
-import { formatAmount, formatChange } from "../format";
+import { formatAmount, formatChange, formatTimes } from "../format";
 import { householdAmount } from "../household";
 import type { BalancedMeal, Goals } from "../meal";
 import { Icon } from "./icons";
@@ -91,6 +91,7 @@ function BalancedRow({ balanced, index }: { balanced: BalancedMeal; index: numbe
   const amount = balanced.amounts[index];
   const change = formatChange(amount - item.amount);
   const household = householdAmount(item, amount);
+  const inProportion = balanced.strategy === "proportional" && item.amount > 0;
   return (
     <li className="line">
       <div className="row-name">
@@ -110,7 +111,7 @@ function BalancedRow({ balanced, index }: { balanced: BalancedMeal; index: numbe
         ) : (
           <span className="change">
             <Icon name={amount > item.amount ? "up" : "down"} size={14} />
-            {change} {item.basis}
+            {inProportion ? formatTimes(amount / item.amount) : `${change} ${item.basis}`}
           </span>
         )}
       </div>

@@ -15,7 +15,9 @@ import {
   pySum,
   ratioRange,
   roundToSteps,
+  stepWeights,
   type BalanceResult,
+  type IngredientInput,
   type MealInput,
   type Suggestion,
 } from "./ketoBalance";
@@ -91,13 +93,18 @@ describe("shared test meals", () => {
     for (const c of VECTORS.cases) {
       if (c.expected.status === "invalid") continue;
       const meal = new Meal(c.meal);
+      if (meal.method !== null && meal.defaultKcal && meal.amount.some((_, i) => meal.mustChange(i))) {
+        meal.limits.delete("kcal");   // a limit that asks for another size of the recipe
+      }
       for (const suggestion of c.expected.suggestions) {
         const tolerance = suggestion.rounded ? suggestion.tolerance! : 1e-6;
         expect(meal.meetsGoals(suggestion.amounts, tolerance), c.name).toBe(true);
         suggestion.amounts.forEach((amount, i) => {
           if (meal.locked[i]) expect(amount).toBe(meal.amount[i]);
           if (suggestion.rounded && suggestion.changed.includes(i)) {
-            expect(amount / meal.steps[i]!).toBeCloseTo(Math.round(amount / meal.steps[i]!), 7);
+            let step = meal.steps[i]!;
+            if (suggestion.strategy === "proportional" && step === meal.step && suggestion.exact[i] < 9.95 * step) step /= 10;
+            expect(amount / step).toBeCloseTo(Math.round(amount / step), 7);
           }
         });
       }
@@ -364,9 +371,115 @@ describe("balance", () => {
     for (const meal of [twoFoods({ ratio: 0 }), twoFoods({ proteinOptions: { max: 5, min: 6 } }),
                         twoFoods({ proteinOptions: { aim: "more" } }), twoFoods({ proteinOptions: { aim: true } }),
                         twoFoods({ limits: { kcal: [300, 200] } }), twoFoods({ limits: { sugar: [0, 5] } as object }),
-                        twoFoods({ step: 0 })]) {
+                        twoFoods({ step: 0 }), { ...twoFoods(), method: "fewest" } as unknown as MealInput]) {
       expect(balance(meal).status, JSON.stringify(meal)).toBe("invalid");
     }
+  });
+});
+
+describe("in proportion", () => {
+  /** Two pure proteins and pure fat, 10, 20 and 15 g (0.5:1 and 255 kcal), in proportion. */
+  function recipe(goals: Partial<MealInput["goals"]> = {}, options: Record<string, Partial<IngredientInput>> = {}): MealInput {
+    const foods = [["P1", PROTEIN, 10], ["P2", PROTEIN, 20], ["F", FAT, 15]] as const;
+    return { ingredients: foods.map(([name, per100, amount]) => ({ name, per100, amount, ...options[name] })),
+             goals: { ratio: 2, ...goals }, method: "proportional" };
+  }
+
+  function proportional(data: MealInput): Suggestion {
+    const result = balance(data);
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["proportional"]);
+    return result.suggestions[0];
+  }
+
+  const p = 255 / 66;
+
+  test("shifts no two foods more than the goal takes", () => {
+    // 2:1 takes 4 times the fat for the protein; both proteins keep their 1 to 2, and the
+    // calories stay at 255: 4 * 3p + 9 * 6p = 66p
+    expectAmounts(proportional(recipe()).exact, [p, 2 * p, 6 * p]);
+  });
+
+  test("scales by the limits", () => {
+    // calories of at least twice what it has, or at most half
+    expectAmounts(proportional(recipe({ limits: { kcal: [510, null] } })).exact, [2 * p, 4 * p, 12 * p]);
+    expectAmounts(proportional(recipe({ limits: { kcal: [null, 127.5] } })).exact, [p / 2, p, 3 * p]);
+    // 40 g of one food, which takes 10 times the recipe: the default calorie range doesn't stop it
+    expectAmounts(proportional(recipe({}, { P1: { min: 40 } })).exact, [40, 80, 240]);
+    expectAmounts(proportional(recipe({}, { F: { max: 3 } })).exact, [0.5, 1, 3]);
+  });
+
+  test("keeps the calorie range around a locked food", () => {
+    // with 10 g of P1, in proportion, the meal would be 20 and 60 g, at 660 kcal; its range ends
+    // at 382.5, so P2 goes down and the fat up: 10 + p and twice that, 22 * (10 + p) = 382.5
+    const total = 382.5 / 22;
+    expectAmounts(proportional(recipe({}, { P1: { locked: true } })).exact, [10, total - 10, 2 * total]);
+  });
+
+  test("scaling keeps a ratio within the tolerance", () => {
+    expectAmounts(proportional(recipe({ ratio: 0.52, limits: { kcal: [510, null] } })).exact, [20, 40, 30]);
+  });
+
+  test("adds a food at 0 only when it must", () => {
+    const data = recipe();
+    data.ingredients.push({ name: "Oil", per100: FAT, amount: 0 });
+    expect(proportional(data).exact[3]).toBe(0);
+    data.ingredients[2].locked = true;   // 15 g of fat, so the proteins go down
+    expectAmounts(proportional({ ...data, calorieRange: false }).exact, [2.5, 5, 15, 0]);
+    data.ingredients.splice(2, 1);   // the proteins and oil at 0: in proportion, with the oil they take
+    const q = 120 / 66;
+    expectAmounts(proportional(data).exact, [q, 2 * q, 6 * q]);
+  });
+
+  test("keeps water with most of the rest", () => {
+    // it doesn't move the ratio, so any amount would do: it goes with the two proteins
+    const water: IngredientInput = { name: "Water", per100: { fat: 0, protein: 0, carbs: 0 }, amount: 30 };
+    const data = recipe();
+    data.ingredients.push(water);
+    expectAmounts(proportional(data).exact, [p, 2 * p, 6 * p, 3 * p]);
+    // with one protein and the fat, with the leaner one
+    data.ingredients.shift();   // 20 g of protein and 15 g of fat, 215 kcal
+    const q = 215 / 22;
+    expectAmounts(proportional(data).exact, [q, 2 * q, 1.5 * q]);
+    // a limit on it scales everything
+    water.max = 3 * q / 4;
+    expectAmounts(proportional(data).exact, [q / 2, q, 3 * q / 4]);
+  });
+
+  test("rounds small amounts to tenths", () => {
+    // under 10 g to 0.1 g, the rest to whole grams; an ingredient's own step stays
+    expect(proportional({ ...recipe(), step: 1 }).amounts).toEqual([3.9, 7.7, 23]);   // exactly 3.86, 7.73 and 23.18
+    expect(proportional({ ...recipe({}, { P1: { step: 2 } }), step: 1 }).amounts[0]).toBe(4);
+  });
+
+  test("resizes for whole pieces", () => {
+    // 7.73 g of P2 is 1.55 pieces of 5 g: one piece off by itself would be a third off, so
+    // the recipe is made a third larger, for 2 pieces, with the rest in proportion
+    const pieces = { P2: { step: 5 } };
+    expect(proportional({ ...recipe({}, pieces), step: 1 }).amounts).toEqual([5, 10, 30]);
+    // the size stays with the kitchen scale's steps alone, or when an amount can't follow
+    const exact = [10 / 3, 20 / 3, 20];
+    const resize = (data: MealInput) => stepWeights(new Meal(data), exact)[1];
+    expect(resize({ ...recipe({}, pieces), step: 1 })).not.toBeNull();
+    expect(resize({ ...recipe(), step: 1 })).toBeNull();
+    expect(resize({ ...recipe({}, { P1: { locked: true }, ...pieces }), step: 1 })).toBeNull();
+    expect(resize(recipe({}, pieces))).toBeNull();
+  });
+
+  test("leaves a food out only when it must", () => {
+    // only the mix alone is at 2:1, so the changes are spread out instead
+    const data: MealInput = {
+      ingredients: [{ name: "Mix", per100: { fat: 50, protein: 25, carbs: 0 }, amount: 50 }, { name: "P", per100: PROTEIN, amount: 10 }],
+      goals: { ratio: 2 }, method: "proportional",
+    };
+    const result = balance(data);
+    expect(result.suggestions.map((s) => s.strategy)).toEqual(["spread"]);
+    expectAmounts(result.suggestions[0].exact, [50, 0]);
+    data.goals.ratio = 3;
+    expect(balance(data).problem?.code).toBe("ratio-too-high");
+  });
+
+  test("an aim comes before the method", () => {
+    expect(balance(recipe({}, { P1: { aim: "most" } })).suggestions.map((s) => s.strategy)).toEqual(["most"]);
   });
 });
 

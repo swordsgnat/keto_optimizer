@@ -71,6 +71,7 @@ test("what Balance will do, under its button", () => {
   expect(balanceSummary({ ingredients: [food("Eggs", 100)], goals }, DEFAULT_SETTINGS)).toBe("Fewest changes, whole grams");
   expect(balanceSummary({ ingredients: [], goals }, { ...DEFAULT_SETTINGS, method: "spread", kitchenMeasures: true }))
     .toBe("Spread it out, kitchen measures");
+  expect(balanceSummary({ ingredients: [], goals }, { ...DEFAULT_SETTINGS, method: "proportional" })).toBe("Keep proportions, whole grams");
   expect(balanceSummary({ ingredients: [food("Eggs", 100, "up"), food("Ham", 50, "most")], goals }, DEFAULT_SETTINGS))
     .toBe("Maximize Ham, whole grams");
 });
@@ -87,6 +88,16 @@ test("notes about the balanced amounts", () => {
   expect(balancedNotes({ ...balanced, strategy: "spread", amounts: [101, 51, 11, 31] }))
     .toEqual(["Your goal takes changes to more than 3 ingredients, so they're spread out."]);
   expect(balancedNotes({ ...balanced, strategy: "spread", method: "spread", amounts: [101, 51, 11, 31] })).toEqual([]);
+  // in proportion, also with whole eggs that make less of it, unless that may be the user's doing
+  const proportional = { ...balanced, strategy: "proportional" as const, method: "proportional" as const, amounts: [60, 30, 6, 18] };
+  expect(balancedNotes(proportional)).toEqual([]);
+  expect(balancedNotes({ ...proportional, kitchenMeasures: true }))
+    .toEqual(["This makes about 60% of your meal, so that its measures come out in proportion."]);
+  expect(balancedNotes({ ...proportional, kitchenMeasures: true, amounts: [100, 52, 10, 30] })).toEqual([]);
+  expect(balancedNotes({ ...proportional, kitchenMeasures: true, ingredients: [food("Eggs", 100, "down"), ...balanced.ingredients.slice(1)] }))
+    .toEqual([]);
+  expect(balancedNotes({ ...proportional, strategy: "spread" }))
+    .toEqual(["Your goal can't be reached in proportion, so the changes are spread out."]);
   expect(balancedNotes({ ...balanced, strategy: null, tolerance: null }))
     .toEqual(["Already balanced: the ratio is within 0.05 of your goal."]);
   const most = { ...balanced, ingredients: [food("Eggs", 100, "most"), ...balanced.ingredients.slice(1)] };

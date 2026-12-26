@@ -24,8 +24,9 @@ export function balanceKey(meal: Food, settings: Found): string {
 
 /**
  * Balance's answer as the balanced side, or null when the meal can't be balanced. Balance may
- * answer with each method; the one chosen is taken, or the other when it's the only one
- * (reaching the goal takes more than a few changes, or both give the same amounts).
+ * answer with several methods; the one chosen is taken, or another when that one isn't there
+ * (reaching the goal takes more than a few changes, or can't be done in proportion, or two give
+ * the same amounts).
  */
 export function balancedFrom(meal: Food, settings: Found, result: BalanceResult): BalancedMeal | null {
   const { ingredients, goals } = meal;

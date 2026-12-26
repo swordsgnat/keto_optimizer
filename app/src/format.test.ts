@@ -1,7 +1,7 @@
 /** Tests for format.ts: numbers, amounts, names and dates as the app shows them. */
 
 import { expect, test } from "vitest";
-import { displayName, formatAmount, formatChange, formatDate, formatGrams, formatKcal, formatRatio, localDate, parseAmount, trimmed } from "./format";
+import { displayName, formatAmount, formatChange, formatDate, formatGrams, formatKcal, formatRatio, formatTimes, localDate, parseAmount, trimmed } from "./format";
 
 test("dates read as 29 Oct 2026 (on one line), times on the device's calendar", () => {
   const spaced = (text: string) => text.replaceAll("\u00a0", " ");
@@ -18,6 +18,7 @@ test("numbers drop trailing zeros and -0", () => {
   expect([formatAmount(15), formatAmount(14.25), formatGrams(5.43), formatGrams(12.6), formatKcal(49.6)])
     .toEqual(["15", "14.3", "5.4", "13", "50"]);
   expect([formatChange(12), formatChange(-30), formatChange(0.01)]).toEqual(["+12", "−30", "0"]);
+  expect([formatTimes(0.866), formatTimes(2), formatTimes(10.753)]).toEqual(["×0.87", "×2", "×10.8"]);
 });
 
 test("amounts as typed", () => {

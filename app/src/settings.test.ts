@@ -1,7 +1,7 @@
 /** Tests for settings.ts: settings kept for the device, and the defaults for anything else. */
 
 import { expect, test } from "vitest";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "./settings";
+import { DEFAULT_SETTINGS, loadSettings, METHODS, saveSettings, type Settings } from "./settings";
 
 const storage = () => {
   const items = new Map<string, string>();
@@ -11,9 +11,11 @@ const storage = () => {
 test("settings are kept on the device", () => {
   const store = storage();
   expect(loadSettings(store)).toEqual({ kitchenMeasures: false, method: "fewest", theme: "dark" });
-  const settings: Settings = { kitchenMeasures: true, method: "spread", theme: "device" };
-  saveSettings(store, settings);
-  expect(loadSettings(store)).toEqual(settings);
+  for (const method of METHODS) {
+    const settings: Settings = { kitchenMeasures: true, method, theme: "device" };
+    saveSettings(store, settings);
+    expect(loadSettings(store)).toEqual(settings);
+  }
 });
 
 test("anything else kept there gives the defaults", () => {

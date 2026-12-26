@@ -112,6 +112,13 @@ test("Balance's input", () => {
   expect(toMealInput({ ...limited, goals: { ratio: 2, netCarbs: true, limits: {} } }).goals).toEqual({ ratio: 2, netCarbs: true });
 });
 
+test("Balance is asked for the proportions only when they decide how the meal changes", () => {
+  const settings = { kitchenMeasures: false, method: "proportional" } as const;
+  expect(toMealInput(meal(BUTTER, SPINACH), settings)).toEqual({ ...toMealInput(meal(BUTTER, SPINACH)), method: "proportional" });
+  expect(toMealInput(meal(BUTTER, SPINACH), { ...settings, method: "spread" })).not.toHaveProperty("method");
+  expect(toMealInput(meal({ ...BUTTER, option: "most" }, SPINACH), settings)).not.toHaveProperty("method");
+});
+
 test("each option as Balance takes it", () => {
   const input = (changes: Partial<Ingredient>) => toMealInput(meal({ ...BUTTER, ...changes })).ingredients[0];
   expect(input({ option: "fixed" })).toMatchObject({ locked: true, min: null, max: null });
@@ -209,9 +216,11 @@ describe("keeping the meal on the device", () => {
   test("the balanced side is kept with the meal, and left out if it can't be read", () => {
     const store = storage();
     const balanced: BalancedMeal = { ...meal(BUTTER, SPINACH), amounts: [12, 50], strategy: "spread", rounded: true, tolerance: 0.05,
-                                     method: "spread", kitchenMeasures: true };
-    saveMeal(store, { ...meal(BUTTER), balanced });
-    expect(loadMeal(store)).toEqual({ ...meal(BUTTER), balanced });
+                                     method: "proportional", kitchenMeasures: true };
+    for (const strategy of ["fewest", "spread", "proportional", "most", "least", null] as const) {
+      saveMeal(store, { ...meal(BUTTER), balanced: { ...balanced, strategy } });
+      expect(loadMeal(store)).toEqual({ ...meal(BUTTER), balanced: { ...balanced, strategy } });
+    }
     for (const changes of [{ amounts: [12] }, { amounts: [12, "50"] }, { method: "favorites" }, { strategy: "favorites" },
                            { goals: {} }, { ingredients: 2 }]) {
       store.items.set("keto-balance/meal/v1", JSON.stringify({ ...meal(BUTTER), balanced: { ...balanced, ...changes } }));

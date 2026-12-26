@@ -6,7 +6,7 @@
 import { aimedItem, summarizeBalanced } from "./balanced";
 import { formatGrams, formatKcal, formatRatio } from "./format";
 import { CALORIE_RANGE, DEFAULT_TOLERANCE, FEWEST_MAX_CHANGES, type Conflict, type LimitName, type Problem } from "./ketoBalance";
-import { limitsSet, type BalancedMeal, type Ingredient, type MealState, type Option } from "./meal";
+import { limitsSet, summarize, type BalancedMeal, type Ingredient, type MealState, type Option } from "./meal";
 import type { Method, Settings } from "./settings";
 
 export interface Explanation {
@@ -28,6 +28,7 @@ export const OPTION_TEXT: Record<Option, { title: string; chip: string; descript
 export const METHOD_TEXT: Record<Method, { title: string; description: string }> = {
   fewest: { title: "Fewest changes", description: "Adjusts as few ingredients as it can." },
   spread: { title: "Spread it out", description: "Adjusts everything a little." },
+  proportional: { title: "Keep proportions", description: "Adjusts everything as closely in proportion as it can. Good for baking." },
 };
 
 /** What Balance will do, under its button: "Fewest changes, whole grams". */
@@ -172,6 +173,19 @@ function aimReached(aimed: Ingredient, { goals }: BalancedMeal): string {
     : `${much} allows, keeping the calories within ${CALORIE_RANGE * 100}% of your meal's`;
 }
 
+/**
+ * The percentage of the meal (by its calories) that the balanced amounts make, when that's only
+ * because whole eggs and the like come out better that way; null when it's within 10%, or when
+ * limits or kept amounts may be the reason.
+ */
+function resizedTo(balanced: BalancedMeal): number | null {
+  const { ingredients, goals, kitchenMeasures } = balanced;
+  const held = ingredients.some((item) => item.option !== "free" || item.min !== null || item.max !== null);
+  if (!kitchenMeasures || held || limitsSet(goals.limits).length > 0) return null;
+  const share = Math.round((summarizeBalanced(balanced).kcal / summarize(balanced).kcal) * 100);
+  return Math.abs(share - 100) >= 10 ? share : null;
+}
+
 /** What there is to say about Balance's amounts, under them: nothing more in the usual case. */
 export function balancedNotes(balanced: BalancedMeal): string[] {
   const notes: string[] = [];
@@ -183,6 +197,11 @@ export function balancedNotes(balanced: BalancedMeal): string[] {
     notes.push(`As ${aimReached(aimed, balanced)}.`);
   } else if (balanced.method === "fewest" && changeCount(balanced) > FEWEST_MAX_CHANGES) {
     notes.push(`Your goal takes changes to more than ${FEWEST_MAX_CHANGES} ingredients, so they're spread out.`);
+  } else if (balanced.method === "proportional" && balanced.strategy !== "proportional") {
+    notes.push("Your goal can't be reached in proportion, so the changes are spread out.");
+  } else if (balanced.strategy === "proportional") {
+    const share = resizedTo(balanced);
+    if (share !== null) notes.push(`This makes about ${share}% of your meal, so that its measures come out in proportion.`);
   }
   const to = balanced.kitchenMeasures ? "kitchen measures" : "whole grams";
   if (!balanced.rounded) {

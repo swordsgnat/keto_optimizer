@@ -5,7 +5,7 @@
  * turns the meal into Balance's input, and keeps it on the device.
  */
 
-import { LIMITS, Meal, MealError, type LimitName, type MealInput, type Strategy } from "./ketoBalance";
+import { AIMS, LIMITS, Meal, MealError, type LimitName, type MealInput, type Strategy } from "./ketoBalance";
 import type { Per100 } from "./foodData";
 import { householdStep } from "./household";
 import { netCarbs, type Basis } from "./nutrition";
@@ -197,10 +197,12 @@ function limitsFor({ option, amount, min, max }: Ingredient): { min: number | nu
 
 /**
  * The meal in Balance's input format (that of test_vectors/meals.json). With kitchen measures,
- * ingredients that have them get their own step (householdStep); the others keep STEP.
+ * ingredients that have them get their own step (householdStep); the others keep STEP. Keeping
+ * the proportions is the one method Balance is asked for: it answers with both of the others.
  */
 export function toMealInput(meal: Pick<MealState, "ingredients" | "goals">,
-                            settings: Pick<Settings, "kitchenMeasures"> = DEFAULT_SETTINGS): MealInput {
+                            settings: Pick<Settings, "kitchenMeasures"> & Partial<Pick<Settings, "method">> = DEFAULT_SETTINGS): MealInput {
+  const proportional = settings.method === "proportional" && !meal.ingredients.some((item) => isAim(item.option));
   return {
     ingredients: meal.ingredients.map((item) => {
       const step = settings.kitchenMeasures ? householdStep(item, item.amount) : null;
@@ -221,6 +223,7 @@ export function toMealInput(meal: Pick<MealState, "ingredients" | "goals">,
       ...(limitsSet(meal.goals.limits).length > 0 ? { limits: Object.fromEntries(limitsSet(meal.goals.limits)) } : {}),
     },
     step: STEP,
+    ...(proportional ? { method: "proportional" } : {}),
   };
 }
 
@@ -354,7 +357,7 @@ function readBalanced(value: unknown): BalancedMeal | undefined {
   const ingredients = readIngredients(balanced.ingredients);
   const readable = ingredients !== null && isGoals(balanced.goals) && Array.isArray(balanced.amounts)
     && balanced.amounts.length === ingredients.length && balanced.amounts.every((amount) => isNumber(amount) && amount >= 0)
-    && (balanced.strategy === null || ["fewest", "spread", "most", "least"].includes(balanced.strategy))
+    && (balanced.strategy === null || [...METHODS, ...AIMS].includes(balanced.strategy))
     && typeof balanced.rounded === "boolean" && isNumberOrNull(balanced.tolerance)
     && METHODS.includes(balanced.method) && typeof balanced.kitchenMeasures === "boolean";
   return readable ? { ...balanced, ingredients } : undefined;

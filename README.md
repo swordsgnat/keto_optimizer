@@ -56,6 +56,8 @@ On a phone, the two sides take turns on the screen: tap **Your meal** or **Balan
 
 Not sure what to make? Tap **Meals** and open **Raising Keto Meals, by Laura Trueman**: 35 meals ready to open and adjust, from the recipes on her site, [Raising Keto](https://www.raisingketo.com/).
 
+Baking, or cooking for more people? Keto Balance can also [keep a recipe's proportions](USER_GUIDE.md#keep-the-proportions-of-a-recipe) while it reaches your goal, and make more or less of it.
+
 The **[user guide](USER_GUIDE.md)** explains everything step by step, including saving meals, planning a day, cooking without a kitchen scale, and using it without internet.
 
 ## Common questions

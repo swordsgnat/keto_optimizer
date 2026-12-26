@@ -336,10 +336,28 @@ try {
   await check("eggs are whole (50 g each), and not dropped", `${balancedAmount("Egg")} > 0 && ${onSteps(balancedAmount("Egg"), 50)}`);
   await check("cream is in half tablespoons (7.39 ml)", onSteps(balancedAmount("Heavy Cream"), 7.39340));
   await b.shot("06c-kitchen-measures");
-  await step("back to the kitchen scale and the fewest changes", async () => {
+  await step("keeping the proportions, on the kitchen scale", async () => {
     await openBalanceOptions();
     await b.evaluate(`$click(".balance-popup .tile", "Whole grams")`);
     await settled();
+    await b.evaluate(`$click(".balance-popup .tile", "Keep proportions")`);
+    await settled();
+    await b.shot("06d-proportions-options", { full: false });
+    await accessible("Balance's options, with the proportions kept");
+    await closePopup();
+    await balance();
+  });
+  const times = (name) => `(${balancedAmount(name)} / ${ingredient(name)}.querySelector("input").value)`;
+  await check("the lean foods keep their proportions, the calories stay, and the goal is met",
+              `Math.abs(${times("Egg, whole")} - ${times("Spinach")}) < 0.02 && ${times("Heavy Cream")} > ${times("Spinach")}
+                && Math.abs(parseFloat(${text("#side-balanced dd .value")}) / parseFloat(${text("#side-meal dd .value")}) - 1) < 0.03
+                && ${text("#side-balanced .status")} === "On target"`);
+  await check("each change is shown as how many times the amount it was",
+              `$all("#side-balanced .change").length > 0 && $all("#side-balanced .change").every((el) => /^×\\d/.test(el.textContent.trim()))`);
+  await b.shot("06e-proportions");
+  await accessible("the balanced side, in proportion");
+  await step("back to the fewest changes", async () => {
+    await openBalanceOptions();
     await b.evaluate(`$click(".balance-popup .tile", "Fewest changes")`);
     await settled();
     await closePopup();

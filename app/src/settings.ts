@@ -3,8 +3,8 @@
  * a meal, the colors), kept on their own so that opening a saved meal doesn't change them.
  */
 
-/** How Balance changes a meal: as few ingredients as it can, or all of them a little. */
-export const METHODS = ["fewest", "spread"] as const;
+/** How Balance changes a meal: as few ingredients as it can, all of them a little, or all in proportion, as a recipe. */
+export const METHODS = ["fewest", "spread", "proportional"] as const;
 export type Method = (typeof METHODS)[number];
 
 /** The app's colors: dark, light, or as the device is set. */

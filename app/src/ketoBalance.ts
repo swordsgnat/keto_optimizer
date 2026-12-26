@@ -12,7 +12,10 @@
  * goals allow. That decides the amounts, so it's the only suggestion: the aim first, with every
  * other ingredient at half its amount or more (so that the rest of the meal isn't traded away
  * for it) unless the goals can't be reached that way, then as little change as possible.
- * Every suggestion keeps the meal's calories within half of where they started (unless the meal
+ * Or, with the method "proportional", the meal is treated as a recipe: the amounts' proportions
+ * to each other are kept as close as possible, at a size that keeps the calories as close as the
+ * limits allow (see proportionalAmounts). That's then the only suggestion.
+ * Every other suggestion keeps the meal's calories within half of where they started (unless the meal
  * has calorie limits, which replace that range), and each amount between half and double what
  * it was, unless the goals can't be reached that way. When the calories can't be kept within
  * the range, there's no suggestion, and the problem says how many calories the goal needs.
@@ -40,17 +43,26 @@ export const AMOUNT_RANGE = 2.0;            // and each amount between 1/2 and 2
 export const FEWEST_MAX_CHANGES = 3;        // beyond this, "fewest changes" isn't few
 /** Aims for one ingredient: as much or as little of it as the goals allow. */
 export const AIMS = ["most", "least"] as const;
+/** Instead of the usual suggestions. */
+export const METHODS = ["proportional"] as const;
 export const LIMITS = ["kcal", "fat", "protein", "carbs"] as const;
 const FEASIBILITY = 1e-6;
+const QP_ITERATIONS = 5000;   // most quadratic problems take under 100; HiGHS can go in circles on one with a single solution
 const SAME_COST = 1e-6;   // relative; "fewest changes" keeps the first of costs this close
 // Cost per scale step that picks among equally close roundings: far below anything a scale
 // shows, but far above HiGHS's 1e-6 tolerance, so that every build of HiGHS picks the same
 const TIE_BREAK = 1e-3;
+const SAME_FACTOR = 1e-3;       // relative
+const SMALLEST_SCALE = 1e-4;    // "proportional" makes at most this fraction's inverse of a recipe
+const HEAVIEST_STEP = 100.0;    // most that a step off counts for a small amount, against the largest's
+const RESIZE_COST = 0.5;        // of rounding a recipe to another size, against one ingredient off by as much
+const COARSE_STEP = 0.1;        // of the amount: a step of more than this can be worth another size
 
 export type LimitName = (typeof LIMITS)[number];
 export type Side = "min" | "max";
 export type Aim = (typeof AIMS)[number];
-export type Strategy = "fewest" | "spread" | Aim;
+export type Method = (typeof METHODS)[number];
+export type Strategy = "fewest" | "spread" | Method | Aim;
 
 /** A meal in the JSON format of test_vectors/meals.json; missing or null options take their defaults. */
 export interface MealInput {
@@ -60,6 +72,7 @@ export interface MealInput {
     netCarbs?: boolean | null;   // only false counts total carbs
     limits?: Partial<Record<LimitName, readonly [number | null, number | null]>> | null;
   };
+  method?: Method | null;      // null: the usual suggestions (see above)
   step?: number | null;        // kitchen scale step (e.g. 1 g); null leaves amounts unrounded
   tolerance?: number | null;   // ratio tolerance after rounding (default 0.05)
   /** Calories kept within this fraction of the meal's (default 0.5), unless goals.limits has kcal; false: off. */
@@ -230,6 +243,7 @@ export class Model {
       if (integer) {   // prove the optimum, so the tie-breaking costs decide ties
         model.options.set({ mip_rel_gap: 0.0, mip_abs_gap: 0.0 });
       }
+      if (hessian) model.options.set({ qp_iteration_limit: QP_ITERATIONS });
       model.passModel(data);
       try {
         model.run();
@@ -257,6 +271,7 @@ export class Meal {
   netCarbs: boolean;
   tolerance: number;
   step: number | null;
+  method: Method | null;
   limits = new Map<LimitName, [number | null, number | null]>();
   /** Whether limits' kcal is the calorie range kept by default. */
   defaultKcal = false;
@@ -288,6 +303,11 @@ export class Meal {
     this.netCarbs = get(goals, "netCarbs") !== false;
     this.tolerance = optional(meal, "tolerance", DEFAULT_TOLERANCE, "tolerance");
     this.step = optional(meal, "step", null, "step");
+    const method = get(meal, "method") ?? null;
+    if (method !== null && !(METHODS as readonly unknown[]).includes(method)) {
+      throw new MealError("bad-value", "unknown method");
+    }
+    this.method = method as Method | null;
     if (this.tolerance < 0 || (this.step !== null && this.step <= 0)) {
       throw new MealError("bad-value", "step must be above 0 and tolerance not negative");
     }
@@ -357,16 +377,23 @@ export class Meal {
     }
   }
 
-  /** A copy with its own limits for each ingredient, which can then be changed. */
+  /** A copy with its own limits and steps, which can then be changed. */
   held(): Meal {
     const copy: Meal = Object.assign(Object.create(Meal.prototype), this);
     copy.lower = [...this.lower];
     copy.upper = [...this.upper];
+    copy.steps = [...this.steps];
+    copy.limits = new Map(this.limits);
     return copy;
   }
 
   changeable(i: number): boolean {
     return !this.locked[i] && this.lower[i] < this.upper[i];
+  }
+
+  /** An ingredient that doesn't move the ratio: without fat, protein or carbs, such as water. */
+  neutral(i: number): boolean {
+    return this.fat[i] === 0 && this.den[i] === 0;
   }
 
   /** An unlocked ingredient whose current amount is outside its limits. */
@@ -618,13 +645,164 @@ export function aimedAmounts(meal: Meal, near = false): { status: Status; amount
 }
 
 /**
- * Amounts on the ingredients' steps near `exact` (the smallest total difference, counted in
- * steps), changing only `changing` (those with a step), with the ratio within the tolerance;
- * null if impossible. An ingredient the exact amounts keep isn't rounded away to 0 (with a
- * step of one egg, 28 g of egg is one egg, not none), unless its limits allow no step.
+ * Amounts that reach the goals with the meal's proportions kept as close as possible, as for
+ * a recipe; null if impossible. An ingredient's factor is its new amount over its current one.
+ * The largest factor over the smallest is made as small as it can be: no two ingredients
+ * shift further from each other than the goals take, so the leaner foods keep their
+ * proportions to each other, and so do the fattier ones. Within that, the factors are brought
+ * as close to each other as they go (the least variance). Ingredients that don't move the
+ * ratio, such as water and salt, go with the rest (see followed). Last, the size: the one that
+ * keeps the meal's calories closest to what they were, within the limits. So limits that ask for
+ * more or less of the meal, or of one ingredient, scale all of it.
+ *
+ * An ingredient at 0 has no proportion: it stays there, or at the least its limits allow;
+ * with `adding`, it can be added to, as little as the goals take. A meal already within the
+ * tolerance keeps its own ratio, so that scaling it changes nothing else.
+ *
+ * As in ratioRange, everything is multiplied by a scale (the Charnes-Cooper transformation),
+ * here the one that makes the smallest factor 1; the meal's size is then 1 / scale.
  */
-export function roundToSteps(meal: Meal, exact: readonly number[], changing: ReadonlySet<number>, tolerance: number): number[] | null {
+export function proportionalAmounts(meal: Meal, adding = false): number[] | null {
+  const kept = new Set(range(meal.n).filter((i) => meal.amount[i] > 0 && (meal.locked[i] || meal.upper[i] > 0)));
+  if (kept.size === 0) return null;
+  const now = meal.totals(meal.amount);
+  let ratio = meal.ratio;
+  if (now.ratio !== null && Math.abs(now.ratio - ratio) <= meal.tolerance) ratio = now.ratio;
+  const usual = pySum([...kept].map((i) => meal.amount[i])) / kept.size;
+  const unit = meal.amount.map((a, i) => (kept.has(i) ? a : usual));   // what a factor of 1 stands for
+  const rows = meal.rows(ratio, ratio);
+
+  /** [the largest factor, all factors]: as close together as possible up to `most`, or finding the least it can be. */
+  const solve = (most: number | null): [number, number[]] | null => {
+    const model = new Model();
+    const scale = model.addVar(SMALLEST_SCALE, INF);
+    const shared = model.addVar(1.0, INF, { cost: most === null ? 1.0 : 0.0 });   // the largest factor, or their middle
+    const factors: number[] = [];
+    for (let i = 0; i < meal.n; i++) {
+      let factor: number;
+      if (!kept.has(i)) {
+        factor = model.addVar(0.0, INF, { quad: most === null ? 0.0 : 2.0 });
+      } else if (most === null) {
+        factor = model.addVar(1.0, INF);
+        model.addRow(0.0, INF, [[shared, 1.0], [factor, -1.0]]);
+      } else {
+        factor = model.addVar(1.0, most);
+        const up = model.addVar(0.0, INF, { quad: 2.0 });
+        const down = model.addVar(0.0, INF, { quad: 2.0 });
+        model.addRow(0.0, 0.0, [[shared, 1.0], [factor, -1.0], [up, 1.0], [down, -1.0]]);
+      }
+      if (meal.locked[i]) {
+        model.addRow(0.0, 0.0, [[scale, -meal.amount[i]], [factor, unit[i]]]);
+      } else {
+        const lower = meal.lower[i];
+        const upper = kept.has(i) || adding ? meal.upper[i] : lower;
+        if (lower > 0) model.addRow(0.0, INF, [[scale, -lower], [factor, unit[i]]]);
+        if (upper < INF) model.addRow(-INF, 0.0, [[scale, -upper], [factor, unit[i]]]);
+      }
+      factors.push(factor);
+    }
+    for (const [lower, upper, coefficients] of rows) {
+      const scaled = coefficients.map((c, i) => [factors[i], c * unit[i]] as const);
+      if (lower === upper) {   // the ratio's, with both 0
+        model.addRow(0.0, 0.0, scaled);
+        continue;
+      }
+      if (lower > -INF) model.addRow(0.0, INF, [[scale, -lower], ...scaled]);
+      if (upper < INF) model.addRow(-INF, 0.0, [[scale, -upper], ...scaled]);
+    }
+    const [status, values] = model.solve();
+    return status === "optimal" ? [values![shared], factors.map((f) => values![f])] : null;
+  };
+
+  const found = solve(null);
+  if (found === null) return null;
+  let [, factors] = found;
+  const [, closer] = solve(found[0] * (1 + 1e-6)) ?? found;   // stopped by QP_ITERATIONS: there are no others
+  if (factors.some((f, i) => !meal.neutral(i) && Math.abs(closer[i] - f) > SAME_FACTOR * Math.max(f, 1.0))) {
+    factors = closer;   // else they differ by the little room given to the largest
+  }
+
+  /** The [lowest, highest] scale that the limits allow. */
+  const scales = (shares: readonly number[]): [number, number] => {
+    let lowest = 0.0;
+    let highest = INF;
+    const bounds: (readonly [number, number, number])[] = range(meal.n).map((i) =>
+      meal.locked[i] ? [meal.amount[i], meal.amount[i], shares[i]] : [meal.lower[i], meal.upper[i], shares[i]]);
+    for (const [lower, upper, coefficients] of rows) {
+      bounds.push([lower, upper, pySum(coefficients.map((c, i) => c * shares[i]))]);
+    }
+    for (const [lower, upper, share] of bounds) {
+      if (lower > 0) highest = Math.min(highest, share / lower);
+      if (0 < upper && upper < INF) lowest = Math.max(lowest, share / upper);
+    }
+    return [lowest, highest];
+  };
+
+  let shares = followed(meal, kept, factors).map((f, i) => f * unit[i]);   // the amounts times the scale
+  let [lowest, highest] = scales(shares);
+  if (lowest > highest * (1 + 1e-6)) {   // the limits don't let them go with the rest
+    shares = factors.map((f, i) => f * unit[i]);
+    [lowest, highest] = scales(shares);
+  }
+  const calories = pySum(meal.values.kcal.map((v, i) => v * shares[i]));
+  let scale = now.kcal > 0 && calories > 0 ? calories / now.kcal : pySum(shares) / pySum(meal.amount);
+  scale = Math.max(Math.min(scale, highest), lowest);
+  if (scale <= 0) return null;
+  return range(meal.n).map((i) =>
+    (meal.locked[i] ? meal.amount[i] : Math.max(meal.lower[i], Math.min(shares[i] / scale, meal.upper[i]))));
+}
+
+/**
+ * The factors, with the ingredients that don't move the ratio in proportion to as many of the
+ * others as possible, the leaner ones if it's a draw: a dough's water goes with its flour.
+ */
+function followed(meal: Meal, kept: ReadonlySet<number>, factors: number[]): number[] {
+  const neutral = (i: number) => kept.has(i) && meal.neutral(i);
+  const others = range(meal.n).filter((i) => kept.has(i) && !neutral(i));
+  if (others.length === 0) return factors;
+  const ratios = new Map(others.map((i) => [i, ownRatio(meal, i)!]));
+  others.sort((a, b) => (ratios.get(a) === ratios.get(b) ? 0 : ratios.get(a)! - ratios.get(b)!));   // stable, as Python's
+  const alike = (i: number) => others.filter((j) => Math.abs(factors[j] - factors[i]) <= SAME_FACTOR * factors[i]).length;
+  const lead = firstBest(others, alike, true);
+  return factors.map((f, i) => (neutral(i) ? factors[lead] : f));
+}
+
+/** What rounding costs: a step off for each ingredient, and another size for all of them (null: not allowed). */
+type StepWeights = readonly [each: number[], resize: number | null];
+
+/**
+ * How much rounding costs when it keeps the proportions. A step counts as a part of the
+ * ingredient's amount, against the ingredient for which that's least, so the small amounts are
+ * rounded as closely as they can be, and the large ones make up for it. With a coarse step, such
+ * as whole eggs, making a little more or less of the recipe can come closer than rounding the
+ * eggs alone. The size's cost is null, to stay as it is, when only the kitchen scale's steps are
+ * used, or when an amount can't follow: it's locked, or isn't rounded.
+ */
+export function stepWeights(meal: Meal, exact: readonly number[]): StepWeights {
+  const parts = meal.steps.map((step, i) => (step === null ? null : step / Math.max(exact[i], 1e-6)));
+  const stepped = parts.filter((part) => part !== null);
+  const least = stepped.length > 0 ? Math.min(...stepped) : 1.0;
+  const coarse = meal.steps.some((step, i) =>
+    step !== null && step > (meal.step ?? 0.0) && step > COARSE_STEP * exact[i] && exact[i] > 0);
+  const fixed = exact.some((a, i) => a > 0 && (meal.locked[i] || meal.steps[i] === null));
+  return [parts.map((part) => (part === null ? 1.0 : Math.min(part / least, HEAVIEST_STEP))),
+          coarse && !fixed ? RESIZE_COST / least : null];
+}
+
+/**
+ * Amounts on the ingredients' steps near `exact` (the smallest total difference, counted in
+ * steps, or with stepWeights' `weights`), changing only `changing` (those with a step), with the
+ * ratio within the tolerance; null if impossible. An ingredient the exact amounts keep isn't
+ * rounded away to 0 (with a step of one egg, 28 g of egg is one egg, not none), unless its
+ * limits allow no step.
+ */
+export function roundToSteps(
+  meal: Meal, exact: readonly number[], changing: ReadonlySet<number>, tolerance: number, weights: StepWeights | null = null,
+): number[] | null {
   const model = new Model();
+  const [each, resize] = weights ?? [exact.map(() => 1.0), null];
+  const sizes = resize === null ? []
+    : [[model.addVar(0.0, 1.0, { cost: resize }), 1.0], [model.addVar(0.0, 0.5, { cost: resize }), -1.0]] as const;
   const steps = new Map<number, number>();
   for (const i of [...changing].sort((a, b) => a - b)) {
     const step = meal.steps[i];
@@ -637,9 +815,10 @@ export function roundToSteps(meal: Meal, exact: readonly number[], changing: Rea
     // k steps; when roundings are equally close, the tie-break cost picks the smaller
     // amounts, and rounds down the later ingredients first
     const k = model.addVar(lower, upper, { cost: TIE_BREAK * (1 + (i + 1) / meal.n), integer: true });
-    const e = model.addVar(0.0, INF, { cost: 1.0 });
-    model.addRow(-target, INF, [[e, 1.0], [k, -1.0]]);    // e >= k - target
-    model.addRow(target, INF, [[e, 1.0], [k, 1.0]]);      // e >= target - k
+    const e = model.addVar(0.0, INF, { cost: each[i] });
+    // e >= k - target and e >= target - k, with the target at the size chosen (up to twice, or half)
+    model.addRow(-target, INF, [[e, 1.0], [k, -1.0], ...sizes.map(([size, sign]) => [size, sign * target] as const)]);
+    model.addRow(target, INF, [[e, 1.0], [k, 1.0], ...sizes.map(([size, sign]) => [size, -sign * target] as const)]);
     steps.set(i, k);
   }
   if (steps.size === 0) return [...exact];
@@ -752,16 +931,17 @@ export function clean(value: number | null, digits = 6): number | null {
   return rounded === 0 ? 0.0 : rounded;
 }
 
-function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion {
+function suggestion(meal: Meal, strategy: Strategy, exact: number[], weights: StepWeights | null = null): Suggestion {
   let changed = range(meal.n).filter((i) => Math.abs(exact[i] - meal.amount[i]) > 1e-6);
   let amounts: number[] | null = exact;
   let tolerance: number | null = null;
   const stepped = meal.steps.some((step) => step !== null);
   if (stepped) {
     amounts = null;
+    const resized = weights !== null && weights[1] !== null;   // which changes every amount
     search: for (tolerance of [meal.tolerance, 2 * meal.tolerance, 4 * meal.tolerance]) {
-      for (const changing of [changed, movable(meal)]) {
-        amounts = roundToSteps(meal, exact, new Set(changing), tolerance);
+      for (const changing of resized ? [movable(meal)] : [changed, movable(meal)]) {
+        amounts = roundToSteps(meal, exact, new Set(changing), tolerance, weights);
         if (amounts !== null) break search;
       }
     }
@@ -789,7 +969,8 @@ function suggestion(meal: Meal, strategy: Strategy, exact: number[]): Suggestion
 /**
  * Suggest amounts that reach the meal's goals. Returns:
  *   status       "ok", "balanced" (already within the tolerance), "unreachable" or "invalid"
- *   suggestions  for "ok": one per strategy, duplicates removed; just the aim's if there is one
+ *   suggestions  for "ok": one per strategy, duplicates removed; just the aim's if there is one,
+ *                else the method's
  *   problem      for "unreachable" and "invalid": a code and the numbers to explain it
  */
 export function balance(mealData: MealInput): BalanceResult {
@@ -806,6 +987,7 @@ export function balance(mealData: MealInput): BalanceResult {
   if (meal.meetsGoals(meal.amount, meal.tolerance)) {
     return { status: "balanced", suggestions: [], problem: null };
   }
+  if (meal.method === "proportional") return balanceProportional(meal);
 
   /** Amounts within their ranges if the goals can be reached that way, else without them. */
   const nearest = (solve: (near: boolean) => number[] | null): number[] | null => {
@@ -850,6 +1032,31 @@ function balanceAimed(meal: Meal, [i, aim]: [number, Aim]): BalanceResult {
         : { status: "ok", suggestions: [found], problem: null };
     }
   }
+  return { status: "unreachable", suggestions: [], problem: cleanProblem(explain(meal)) as Problem };
+}
+
+/**
+ * `balance` for the method "proportional". A limit of the user's that rules out an ingredient's
+ * current amount asks for another size of the recipe, so the calorie range kept by default
+ * doesn't hold it back then. Amounts under 10 steps (10 g) are rounded to a tenth of a step,
+ * as a whole one would change their proportions too much. When the goals can't be reached
+ * without leaving an ingredient out, the changes are spread out instead.
+ */
+function balanceProportional(given: Meal): BalanceResult {
+  const meal = given.held();
+  if (meal.defaultKcal && range(meal.n).some((i) => meal.amount[i] > 0 && meal.mustChange(i))) {
+    meal.limits.delete("kcal");
+    meal.defaultKcal = false;
+  }
+  let exact = proportionalAmounts(meal);
+  if (exact === null && meal.amount.includes(0)) exact = proportionalAmounts(meal, true);
+  if (exact !== null) {
+    const amounts = exact;
+    meal.steps = meal.steps.map((step, i) => (step !== null && step === meal.step && amounts[i] < 9.95 * step ? step / 10 : step));
+    return { status: "ok", suggestions: [suggestion(meal, "proportional", exact, stepWeights(meal, exact))], problem: null };
+  }
+  exact = closestAmounts(meal, new Set(movable(meal)));
+  if (exact !== null) return { status: "ok", suggestions: [suggestion(meal, "spread", exact)], problem: null };
   return { status: "unreachable", suggestions: [], problem: cleanProblem(explain(meal)) as Problem };
 }
 

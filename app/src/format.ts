@@ -33,6 +33,11 @@ export function formatChange(change: number): string {
   return (change > 0 ? "+" : "−") + text;
 }
 
+/** How many times the amount it was: "×0.87", "×2", "×10.8". */
+export function formatTimes(times: number): string {
+  return `×${trimmed(times, times < 10 ? 2 : 1)}`;
+}
+
 /**
  * Parse a number as typed: "12", "12.5", "12,5" (decimal comma), ".5". Returns null for
  * anything else, including negatives and blanks.

@@ -110,9 +110,25 @@ Tap the three dots (**⋯**) on the **Balance** button. The line under the butto
 
 <img src="docs/images/balance-options.png" width="300" alt="Options for Balance: the goal ratio, how to change the meal, whole grams or kitchen measures, net or total carbs, and meal limits">
 
-- **How to change the meal:** **Fewest changes** adjusts as few foods as it can. **Spread it out** adjusts all of them a little.
+- **How to change the meal:**
+  - **Fewest changes** adjusts as few foods as it can.
+  - **Spread it out** adjusts all of them a little.
+  - **Keep proportions** treats the meal as a recipe, which suits baking: see below.
 - **Round to:** **Whole grams**, if you have a kitchen scale. Without one, choose **Kitchen measures**: the amounts are then ones you can measure with spoons and cups (¼ tsp, ½ tbsp, ¼ cup) and whole eggs or slices.
 - **Meal limits:** type an "at least" or "at most" for the whole meal's calories, fat, protein or carbs. Balance keeps the meal within them too.
+
+### Keep the proportions of a recipe
+
+A dough or batter only works when its ingredients are in the right proportions. With **Keep proportions**, Balance changes all of the amounts together. The ratio can only move if the fattier foods change by a different amount than the leaner ones, so they do, but by no more than your goal needs: in a flax bread, for example, the flour, flaxseed, eggs and water might all go down by the same share while the butter goes up.
+
+Each food then shows how many times your amount to use: **×0.86** is a little less, and **×2** is double. Amounts under 10 g, such as baking powder, are given to a tenth of a gram. With **Kitchen measures**, Balance may make a little more or less of the recipe, so that the eggs come out whole.
+
+It also makes **more or less of a recipe**:
+
+- **To use a certain amount of one food**, such as 300 g of eggs, type it under **At least** in that food's options (or under **At most**, to make less). The rest follows.
+- **To reach a number of calories**, type it under **At least** or **At most** in **Meal limits**.
+
+Baking times and pan sizes don't scale the same way, and a dough with more butter bakes differently, so try a small batch first.
 
 ## 7. Save meals and plan a day
 
